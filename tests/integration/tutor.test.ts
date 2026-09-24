@@ -7,6 +7,7 @@ import * as health from "@/app/api/health/route";
 import { looksLikeSolution, systemPrompt } from "@/lib/server/tutor/tutor";
 import { __resetLimits } from "@/lib/server/limits";
 import { __resetCreditCache } from "@/lib/server/tutor/gateway";
+import { __resetMoonshot, worstCaseCostCny } from "@/lib/server/tutor/moonshot";
 import { getLesson } from "@content/index";
 import * as accessRoute from "@/app/api/tutor/access/route";
 import { __resetAccess, redeemCode } from "@/lib/server/tutor/access";
@@ -15,7 +16,9 @@ type Reply = { status: number; body: unknown };
 let gateway: (model: string) => Reply;
 let kimi: (model: string) => Reply;
 let credits: Reply;
-const seen: { which: "gateway" | "kimi" | "credits"; model?: string; auth?: string; ua?: string; body?: { messages: { role: string; content: string }[]; max_tokens: number } }[] = [];
+let moon: (model: string) => Reply;
+let moonBalance: Reply;
+const seen: { which: "gateway" | "kimi" | "credits" | "moonshot" | "balance"; temperature?: number; thinking?: unknown; model?: string; auth?: string; ua?: string; body?: { messages: { role: string; content: string }[]; max_tokens: number } }[] = [];
 let server: Server;
 let base = "";
 
@@ -26,10 +29,11 @@ beforeAll(async () => {
     req.on("end", () => {
       const send = (r: Reply) => { res.writeHead(r.status, { "Content-Type": "application/json" }); res.end(JSON.stringify(r.body)); };
       if (req.url === "/gw/v1/credits") { seen.push({ which: "credits", auth: req.headers.authorization }); return send(credits); }
+      if (req.url === "/moon/v1/users/me/balance") { seen.push({ which: "balance", auth: req.headers.authorization }); return send(moonBalance); }
       const body = JSON.parse(b || "{}");
-      const which = req.url?.startsWith("/kimi/") ? "kimi" : "gateway";
-      seen.push({ which, model: body.model, auth: req.headers.authorization, ua: req.headers["user-agent"], body });
-      send(which === "kimi" ? kimi(body.model) : gateway(body.model));
+      const which = req.url?.startsWith("/kimi/") ? "kimi" : req.url?.startsWith("/moon/") ? "moonshot" : "gateway";
+      seen.push({ which, model: body.model, auth: req.headers.authorization, ua: req.headers["user-agent"], body, temperature: body.temperature, thinking: body.thinking });
+      send(which === "kimi" ? kimi(body.model) : which === "moonshot" ? moon(body.model) : gateway(body.model));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
@@ -39,13 +43,13 @@ afterAll(() => server.close());
 
 const ok = (text: string): Reply => ({ status: 200, body: { choices: [{ message: { content: text } }], usage: { prompt_tokens: 100, completion_tokens: 10 } } });
 const lesson = getLesson("first-program")!;
-const ENV_KEYS = ["AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL", "VERCEL", "VERCEL_OIDC_TOKEN", "TUTOR_PROVIDERS", "TUTOR_PROVIDER", "TUTOR_DAILY_LIMIT", "TUTOR_GLOBAL_DAILY_LIMIT", "TUTOR_KIMI_DAILY_LIMIT", "TUTOR_IP_PER_MINUTE", "TUTOR_GATEWAY_MIN_BALANCE_USD", "TUTOR_MODELS", "KIMI_API_KEY", "KIMI_BASE_URL", "KIMI_MODEL", "RATE_LIMIT_SCALE", "TUTOR_ACCESS_CODE", "TUTOR_TOKEN_SECRET"];
+const ENV_KEYS = ["AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL", "VERCEL", "VERCEL_OIDC_TOKEN", "TUTOR_PROVIDERS", "TUTOR_PROVIDER", "TUTOR_DAILY_LIMIT", "TUTOR_GLOBAL_DAILY_LIMIT", "TUTOR_KIMI_DAILY_LIMIT", "TUTOR_IP_PER_MINUTE", "TUTOR_GATEWAY_MIN_BALANCE_USD", "TUTOR_MODELS", "KIMI_API_KEY", "KIMI_BASE_URL", "KIMI_MODEL", "RATE_LIMIT_SCALE", "TUTOR_ACCESS_CODE", "TUTOR_TOKEN_SECRET", "MOONSHOT_BASE_URL", "MOONSHOT_MODEL", "TUTOR_MOONSHOT_MIN_VOUCHER_CNY", "TUTOR_MOONSHOT_RPM"];
 const CODE = "correct-horse-battery";
 const ACCESS = { TUTOR_ACCESS_CODE: CODE, TUTOR_TOKEN_SECRET: "s".repeat(24) + "0123456789abcdef-test" };
 /** Sets env for a test. The access code is configured unless a test overrides it (use "" to unset). */
 function configure(env: Record<string, string>) {
   for (const k of ENV_KEYS) delete process.env[k];
-  Object.assign(process.env, ACCESS, env);
+  Object.assign(process.env, ACCESS, { MOONSHOT_BASE_URL: `${base}/moon/v1` }, env);
   for (const k of ENV_KEYS) if (process.env[k] === "") delete process.env[k];
 }
 /** A valid device token for the current env (redeemed from an IP nobody else uses). */
@@ -69,7 +73,9 @@ const ask = async (body: Record<string, unknown> = {}, ip?: string, headers?: Re
 
 beforeEach(() => {
   seen.length = 0;
-  __resetLimits(); __resetCreditCache(); __resetAccess();
+  __resetLimits(); __resetCreditCache(); __resetAccess(); __resetMoonshot();
+  moon = () => ok("Moonshot says: what do you predict?");
+  moonBalance = { status: 200, body: { code: 0, data: { available_balance: 13.6, voucher_balance: 13.6, cash_balance: 0 }, status: true } };
   gateway = () => ok("What do you think print returns?");
   kimi = () => ok("Kimi says: try predicting first.");
   credits = { status: 200, body: { balance: "4.50", total_used: "0.50" } };
@@ -87,21 +93,23 @@ describe("availability", () => {
   });
   it("health exposes booleans only", async () => {
     const r = await (await health.GET()).json();
-    expect(r).toEqual({ ok: true, tutor: true, accessCodeConfigured: true, kimiConfigured: true, gatewayConfigured: true });
+    expect(r).toEqual({ ok: true, tutor: true, accessCodeConfigured: true, moonshotConfigured: false, kimiConfigured: true, gatewayConfigured: true });
     expect(JSON.stringify(r)).not.toContain(CODE);
     expect(JSON.stringify(r)).not.toMatch(/test|http|kimi-for/);
   });
 });
 
 describe("provider order", () => {
-  it("defaults to Kimi first, gateway as the later fallback", async () => {
+  it("defaults to Moonshot first, gateway as the later fallback (Kimi Code not in the default order)", async () => {
     const { TUTOR_PROVIDERS: _drop, ...env } = both();
     void _drop;
     configure(env);
-    expect((await ask()).data.servedBy).toBe("kimi");
-    expect(seen.some((s) => s.which === "gateway")).toBe(false);
-    kimi = () => ({ status: 500, body: {} });
+    const a = await ask();
+    expect(a.data).toMatchObject({ servedBy: "moonshot", model: "kimi-k2.6" });
+    expect(seen.some((s) => s.which === "gateway" || s.which === "kimi")).toBe(false);
+    moon = () => ({ status: 500, body: {} });
     expect((await ask()).data.servedBy).toBe("gateway");
+    expect(seen.some((s) => s.which === "kimi")).toBe(false);
   });
   it("uses the gateway first and sends context statelessly", async () => {
     const a = await ask({ code: "print('hi')", history: [{ role: "user", content: "earlier q" }, { role: "assistant", content: "earlier a" }], learner: { hintsUnlocked: 1, attempts: [{ passed: false, testsPassed: 1, testsTotal: 3, errorType: "NameError", failing: ["t2"] }] } });
@@ -142,8 +150,8 @@ describe("provider order", () => {
     expect(a.data.servedBy).toBe("kimi");
     expect(seen.some((s) => s.which === "gateway")).toBe(false);
   });
-  it("uses Kimi when only Kimi is configured", async () => {
-    configure({ KIMI_API_KEY: "kimi-test", KIMI_BASE_URL: `${base}/kimi/v1` });
+  it("uses the Kimi Code provider when explicitly selected", async () => {
+    configure({ TUTOR_PROVIDERS: "kimi", KIMI_API_KEY: "kimi-test", KIMI_BASE_URL: `${base}/kimi/v1` });
     expect((await ask()).data.servedBy).toBe("kimi");
   });
   it("enforces the separate Kimi daily cap", async () => {
@@ -318,5 +326,84 @@ describe("private access code", () => {
   it("access endpoint rejects cross-site and non-JSON requests", async () => {
     expect((await redeem(CODE, undefined, { "sec-fetch-site": "cross-site" })).status).toBe(403);
     expect((await redeem(CODE, undefined, { "content-type": "text/plain" })).status).toBe(415);
+  });
+});
+
+describe("Moonshot hard $0 guard (voucher only, fail closed)", () => {
+  const moonOnly = (extra: Record<string, string> = {}) => configure({ TUTOR_PROVIDERS: "moonshot", KIMI_API_KEY: "moon-test", ...extra });
+  const bal = (voucher: number, cash = 0) => ({ status: 200, body: { code: 0, data: { available_balance: voucher + cash, voucher_balance: voucher, cash_balance: cash }, status: true } });
+  const calls = () => seen.filter((s) => s.which === "moonshot").length;
+
+  it("normal: voucher covers reserve + worst case -> answers with kimi-k2.6, non-thinking, 600 tokens", async () => {
+    moonOnly();
+    const a = await ask();
+    expect(a.data).toMatchObject({ ok: true, servedBy: "moonshot", model: "kimi-k2.6" });
+    const m = seen.find((s) => s.which === "moonshot")!;
+    expect(m.auth).toBe("Bearer moon-test");
+    expect(m.thinking).toEqual({ type: "disabled" });
+    expect(m.temperature).toBe(0.6);
+    expect(m.body!.max_tokens).toBe(600);
+    expect(seen.findIndex((s) => s.which === "balance")).toBeLessThan(seen.findIndex((s) => s.which === "moonshot"));
+  });
+  it("voucher below the reserve -> 'free credit used up', even with plenty of cash; model never called", async () => {
+    moonOnly();
+    moonBalance = bal(0.49, 500);
+    const a = await ask();
+    expect(a.data.ok).toBe(false);
+    expect(a.data.status).toMatchObject({ state: "unavailable", reason: "budget" });
+    expect(calls()).toBe(0);
+    const s = await (await tutorRoute.GET(req("GET"))).json();
+    expect(s.status).toMatchObject({ state: "unavailable", reason: "budget" });
+  });
+  it("voucher above the reserve but not reserve + this request's worst case -> refused", async () => {
+    moonOnly();
+    moonBalance = bal(0.505, 100);
+    expect((await ask()).data.status).toMatchObject({ reason: "budget" });
+    expect(calls()).toBe(0);
+  });
+  it("balance endpoint failure -> fail closed (no model call)", async () => {
+    moonOnly();
+    for (const r of [{ status: 500, body: {} }, { status: 200, body: { status: false } }, { status: 200, body: { data: { voucher_balance: "lots" } } }, { status: 401, body: {} }]) {
+      __resetMoonshot();
+      moonBalance = r;
+      const a = await ask({}, `11.0.0.${Math.floor(Math.random() * 250)}`);
+      expect(a.data.ok).toBe(false);
+      expect(a.data.status).toMatchObject({ reason: "credit_check" });
+    }
+    expect(calls()).toBe(0);
+  });
+  it("a failing credit check falls through to the next provider rather than spending", async () => {
+    configure({ ...both(), TUTOR_PROVIDERS: "moonshot,gateway", KIMI_API_KEY: "moon-test" });
+    moonBalance = { status: 503, body: {} };
+    expect((await ask()).data.servedBy).toBe("gateway");
+    expect(calls()).toBe(0);
+  });
+  it("balance is cached ~60 s and local spending is subtracted until the next read", async () => {
+    moonOnly({ TUTOR_MOONSHOT_RPM: "100" });
+    const worst = worstCaseCostCny({ messages: [{ role: "user", content: "x".repeat(9000) }], maxOutputTokens: 600 });
+    moonBalance = bal(0.5 + worst * 1.2);
+    moon = () => ({ status: 200, body: { choices: [{ message: { content: "Try printing it first." } }], usage: { prompt_tokens: 3000, completion_tokens: 600 } } });
+    expect((await ask({}, "12.0.0.1")).data.ok).toBe(true);
+    const second = await ask({}, "12.0.0.2");
+    expect(second.data.status).toMatchObject({ reason: "budget" });
+    expect(seen.filter((s) => s.which === "balance")).toHaveLength(1);
+    expect(calls()).toBe(1);
+  });
+  it("cash present and voucher fine -> answers (cash is simply ignored)", async () => {
+    moonOnly();
+    moonBalance = bal(5, 100);
+    expect((await ask()).data.servedBy).toBe("moonshot");
+  });
+  it("respects the upstream per-minute limit (Tier0: 3 RPM)", async () => {
+    moonOnly();
+    for (let i = 0; i < 3; i++) expect((await ask({}, `13.0.0.${i}`)).data.ok).toBe(true);
+    expect((await ask({}, "13.0.0.9")).data.status).toMatchObject({ reason: "rate_limited" });
+    expect(calls()).toBe(3);
+  });
+  it("the kimi-code key never goes to Moonshot unless configured, and no request without an access token", async () => {
+    moonOnly();
+    const a = await ask({}, undefined, { authorization: "" });
+    expect(a.status).toBe(401);
+    expect(seen.filter((s) => s.which === "balance" || s.which === "moonshot")).toHaveLength(0);
   });
 });

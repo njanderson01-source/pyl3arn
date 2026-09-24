@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const ids = getTutorProviders().map((p) => p.id);
   const access = accessConfigured();
-  return json({ ok: true, tutor: ids.length > 0 && access, accessCodeConfigured: access, kimiConfigured: ids.includes("kimi"), gatewayConfigured: ids.includes("gateway") });
+  return json({ ok: true, tutor: ids.length > 0 && access, accessCodeConfigured: access, moonshotConfigured: ids.includes("moonshot"), kimiConfigured: ids.includes("kimi"), gatewayConfigured: ids.includes("gateway") });
 }

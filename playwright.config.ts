@@ -44,6 +44,7 @@ export default defineConfig({
         KIMI_BASE_URL: `http://127.0.0.1:${STUB_PORT}/kimi/v1`,
         KIMI_API_KEY: "e2e-kimi-stub-not-a-real-secret",
         TUTOR_PROVIDERS: "gateway,kimi",
+        MOONSHOT_BASE_URL: `http://127.0.0.1:${STUB_PORT}/moon/v1`,
         TUTOR_ACCESS_CODE: process.env.E2E_TUTOR_ACCESS_CODE,
         TUTOR_TOKEN_SECRET: process.env.E2E_TUTOR_TOKEN_SECRET,
         TUTOR_DAILY_LIMIT: "3",

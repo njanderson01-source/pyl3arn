@@ -172,12 +172,13 @@ export function looksLikeSolution(reply: string, solution: string | undefined) {
 }
 
 export type TutorReply =
-  | { ok: true; reply: string; status: TutorStatus; servedBy: string }
+  | { ok: true; reply: string; status: TutorStatus; servedBy: string; model: string }
   | { ok: false; status: TutorStatus; retryAfterSec?: number };
 
 const ERROR_MESSAGES: Record<string, string> = {
   quota: "The AI Tutor has used this month's free allowance. Hints and lessons still work.",
-  budget: "The AI Tutor's free AI allowance is used up or not activated right now. Hints and lessons still work.",
+  budget: "The AI Tutor's free credit is used up (or not activated). Hints, lessons and the code lab still work.",
+  credit_check: "The AI Tutor can't confirm its free credit right now, so it's paused to be safe. Please try again later. Hints and lessons still work.",
   cap: "The AI Tutor has reached today's limit. It'll be back tomorrow (UTC).",
   rate_limited: "The AI Tutor is busy right now. Please try again in a minute.",
   timeout: "The AI Tutor took too long to answer. Please try again.",
@@ -214,14 +215,15 @@ export async function askTutor(ip: string, req: TutorRequest, token: string | nu
   let lastKind = "not_configured";
   for (const provider of getTutorProviders()) {
     try {
-      await provider.precheck();
-      const res = await provider.complete({ messages, maxOutputTokens: L.maxOutputTokens, user: who, timeoutMs: L.timeoutMs });
+      const creq = { messages, maxOutputTokens: L.maxOutputTokens, user: who, timeoutMs: L.timeoutMs };
+      await provider.precheck(creq);
+      const res = await provider.complete(creq);
       provider.recordUse();
       let reply = res.text.slice(0, 8000);
       if (!ctx.solution && ctx.item && looksLikeSolution(reply, ctx.item.solution.code)) {
         reply = "I started writing out the full answer, but that would skip the part where you learn it. Let's do it step by step instead: which part of the task is working already, and which test is failing first? (If you're truly stuck, the hint buttons unlock progressively, and the solution unlocks after all three hints.)";
       }
-      return { ok: true, reply, status: tutorStatus(ip), servedBy: provider.id };
+      return { ok: true, reply, status: tutorStatus(ip), servedBy: provider.id, model: res.model };
     } catch (e) {
       lastKind = e instanceof ProviderError ? e.kind : "upstream";
       console.warn(`[tutor] provider ${provider.id} skipped: ${lastKind}`);

@@ -11,7 +11,7 @@ export interface CompletionRequest {
 
 export interface CompletionResult { text: string; model: string; inputTokens: number; outputTokens: number }
 
-export type ProviderErrorKind = "not_configured" | "auth" | "quota" | "rate_limited" | "timeout" | "upstream" | "budget" | "cap";
+export type ProviderErrorKind = "not_configured" | "auth" | "quota" | "rate_limited" | "timeout" | "upstream" | "budget" | "cap" | "credit_check";
 
 export class ProviderError extends Error {
   constructor(public kind: ProviderErrorKind, message: string) { super(message); }
@@ -23,7 +23,7 @@ export interface TutorProvider {
   /** Cheap local check (no network): are credentials present in this environment? */
   configured(): boolean;
   /** Called before each request; throws ProviderError("budget" | "cap") to skip this provider. */
-  precheck(): Promise<void>;
+  precheck(req?: CompletionRequest): Promise<void>;
   complete(req: CompletionRequest): Promise<CompletionResult>;
   /** Records a successful request against this provider's own caps. */
   recordUse(): void;
@@ -32,6 +32,9 @@ export interface TutorProvider {
 /** One OpenAI-compatible chat call with a model fallback list. */
 export async function openAiCompatibleChat(opts: {
   baseUrl: string; token: string; models: string[]; req: CompletionRequest; headers?: Record<string, string>; label: string;
+  /** Extra provider-specific body fields (e.g. Kimi's thinking switch). */
+  body?: Record<string, unknown>;
+  temperature?: number;
 }): Promise<CompletionResult> {
   let lastError: ProviderError | null = null;
   for (const model of opts.models) {
@@ -40,7 +43,7 @@ export async function openAiCompatibleChat(opts: {
       res = await fetch(`${opts.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { Authorization: `Bearer ${opts.token}`, "Content-Type": "application/json", ...(opts.headers ?? {}) },
-        body: JSON.stringify({ model, messages: opts.req.messages, max_tokens: opts.req.maxOutputTokens, temperature: 0.4, user: opts.req.user, stream: false }),
+        body: JSON.stringify({ model, messages: opts.req.messages, max_tokens: opts.req.maxOutputTokens, temperature: opts.temperature ?? 0.4, user: opts.req.user, stream: false, ...(opts.body ?? {}) }),
         signal: AbortSignal.timeout(opts.req.timeoutMs),
         cache: "no-store",
       });

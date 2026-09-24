@@ -124,20 +124,31 @@ The tutor is **private**. The server needs `TUTOR_ACCESS_CODE` (chosen by the ow
 - Lessons, the code lab, hints, tests, projects and backups never need the code.
 
 ### Provider order
-1. **Kimi (primary)**, via the OpenAI-compatible Kimi Code endpoint (`https://api.kimi.com/coding/v1`, model
-   `kimi-for-coding`), with `KIMI_API_KEY` stored as an encrypted server-side env var. It has its **own daily cap**
-   (`TUTOR_KIMI_DAILY_LIMIT`, default 40) so it can't drain the owner's Kimi coding quota, and it sends an
-   honest `User-Agent: python-ai-tutor/1.0`. *Terms caveat:* Kimi Code memberships are for personal, interactive
-   use, and the coding endpoint is reported to accept only recognised coding-agent clients. This app does not
-   spoof a client identity, so Kimi may refuse it (403). That's why the tutor is locked to the owner by the access code.
-2. **Vercel AI Gateway (later fallback)** (OpenAI-compatible, authenticated by the deployment's OIDC token, so no
-   key exists). It uses the team's free monthly AI Gateway credit, which Vercel only unlocks once a card is on
-   file, so it stays inactive until then. No credits are purchased and auto top-up stays off. **Budget guard:**
-   before each call the server reads the live balance (`GET /v1/credits`, cached 60 s) and skips the gateway
-   while it's below `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). Models: `TUTOR_MODELS` (default
-   `spacexai/grok-4.1-fast-non-reasoning`, then `google/gemini-2.5-flash-lite`).
+1. **Kimi on the Moonshot Open Platform (primary)**: `https://api.moonshot.cn/v1`, OpenAI-compatible, key in
+   `KIMI_API_KEY` (encrypted, server-only). The Open Platform is Moonshot's product for self-built apps.
+   - **Model: `kimi-k2.6`, thinking disabled** (`thinking: {type: "disabled"}`, temperature 0.6 as the model requires).
+     The key's model list offers `kimi-k2.6` and `kimi-k2.7-code`. Both cost ¥6.50 per 1M input tokens (cache miss)
+     and ¥27 per 1M output tokens (2026-09 list prices). k2.6 is the general model: it explains well to beginners,
+     and without thinking it's fast (~4 s) and never bills hidden reasoning tokens. `MOONSHOT_MODEL` overrides it.
+   - **Cost per message:** a real tutor request was 818 input + 138 output tokens ≈ **¥0.009**. Worst case (large
+     code + history, full 600-token answer) ≈ ¥0.04. The ¥13.61 voucher, minus the ¥0.50 reserve, covers roughly
+     **1,400 typical messages** (at least ~330 even if every message were worst case).
+   - **Hard $0 guard:** before every call the server reads `GET /users/me/balance` (cached 60 s; spending since
+     the last read is subtracted locally). It calls the model only if `voucher_balance` ≥ ¥0.50 reserve
+     (`TUTOR_MOONSHOT_MIN_VOUCHER_CNY`) **plus** the request's worst-case cost (every input token at the uncached
+     price + the full `max_tokens`). `cash_balance` is ignored: when the voucher runs low the tutor says "free
+     credit used up" even if cash exists. If the balance can't be read, the tutor **fails closed** (no model call).
+   - Limits: its own daily cap (`TUTOR_KIMI_DAILY_LIMIT`, default 40) and 3 requests/minute (`TUTOR_MOONSHOT_RPM`),
+     matching the account's Tier0 rate limit.
+2. **Vercel AI Gateway (later fallback)**: OpenAI-compatible, authenticated by the deployment's OIDC token, so no
+   key exists. It uses the team's free monthly credit, which Vercel only unlocks once a card is on file, so it
+   stays inactive until then. No credits are purchased and auto top-up stays off. A budget guard skips it while
+   the balance is below `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). Models: `TUTOR_MODELS`.
+3. *Not in the default order:* `kimi` (Kimi Code membership endpoint, `api.kimi.com/coding/v1`). It's kept in the
+   code, but membership keys are meant for coding tools, and that endpoint reportedly only accepts recognised
+   coding-agent clients.
 
-`TUTOR_PROVIDERS` sets the order (default `kimi,gateway`; `none` switches the tutor off).
+`TUTOR_PROVIDERS` sets the order (default `moonshot,gateway`; `none` switches the tutor off).
 
 ### Tutor limits (exact guarantee)
 - Per client IP: 6 requests/minute and `TUTOR_DAILY_LIMIT` (default 40) per UTC day. Global: `TUTOR_GLOBAL_DAILY_LIMIT`
@@ -160,7 +171,7 @@ The tutor is **private**. The server needs `TUTOR_ACCESS_CODE` (chosen by the ow
    `printf %s "$KIMI_API_KEY" | vercel env add KIMI_API_KEY production`,
    `printf %s "$TUTOR_ACCESS_CODE" | vercel env add TUTOR_ACCESS_CODE production`,
    `openssl rand -base64 48 | tr -d '\n' | vercel env add TUTOR_TOKEN_SECRET production`,
-   `printf kimi,gateway | vercel env add TUTOR_PROVIDERS production`, then redeploy.
-4. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `kimiConfigured`, `gatewayConfigured`.
+   `printf moonshot,gateway | vercel env add TUTOR_PROVIDERS production`, then redeploy.
+4. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `moonshotConfigured`, `kimiConfigured`, `gatewayConfigured`.
 
 See `.env.example` for all variables.
