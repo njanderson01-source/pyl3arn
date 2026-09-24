@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { onboardFast, setCode, runAndWait, checkAndWait, gotoStep } from "./helpers";
+import { onboardFast, setCode, runAndWait, checkAndWait, gotoStep, unlockTutor, tutorCode } from "./helpers";
 
 const OUT = process.env.SCREENSHOT_DIR ?? "/workspace/pytutor/screenshots";
 
@@ -13,12 +13,21 @@ test("capture Pixel screenshots", async ({ page }, info) => {
   await page.getByRole("tab", { name: "Tests" }).click().catch(() => {});
   await page.getByTestId("grade-banner").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/04-exercise-feedback.png` });
+  // A failing run with a traceback, then a real question about it.
+  await setCode(page, '# Introduce myself\nprint("Hello, I am learning Python.")\nprint(goal)\n');
+  await runAndWait(page);
   await page.getByRole("tab", { name: "Help" }).click();
   await page.getByRole("tab", { name: "AI Tutor" }).click();
-  await expect(page.getByRole("button", { name: "Give me a hint" }).or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 30_000 });
-  if (await page.getByRole("button", { name: "Give me a hint" }).isVisible()) await page.getByRole("button", { name: "Give me a hint" }).click();
+  const gate = page.getByTestId("tutor-access").or(page.getByRole("button", { name: "Give me a hint" })).or(page.getByTestId("tutor-status"));
+  await expect(gate.first()).toBeVisible({ timeout: 30_000 });
+  if (await page.getByTestId("tutor-access").isVisible() && tutorCode()) await unlockTutor(page);
+  if (await page.getByRole("button", { name: "Give me a hint" }).isVisible()) {
+    await page.getByPlaceholder("Ask a question…").fill("I get NameError: name 'goal' is not defined on line 3. What does that mean?");
+    await page.getByRole("button", { name: "Send" }).click();
+  }
   await expect(page.getByTestId("tutor-reply").or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 60_000 });
-  await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.getByText("Thinking…")).toHaveCount(0, { timeout: 60_000 });
+  await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "end" }));
   await page.screenshot({ path: `${OUT}/05-ai-tutor.png` });
   await gotoStep(page, "for-loops", "Learn");
   await page.screenshot({ path: `${OUT}/02-lesson.png` });

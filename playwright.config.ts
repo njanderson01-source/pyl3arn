@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3200);
@@ -7,6 +8,9 @@ const ANDROID_UA = "Mozilla/5.0 (Linux; Android 15; SM-S731B) AppleWebKit/537.36
 
 /** BASE_URL=https://… runs the suite against a deployed site (no local servers). */
 const remote = process.env.BASE_URL;
+// Local runs use a random tutor access code + token secret per run (never a real one).
+process.env.E2E_TUTOR_ACCESS_CODE ??= randomBytes(12).toString("base64url");
+process.env.E2E_TUTOR_TOKEN_SECRET ??= randomBytes(32).toString("base64url");
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -39,6 +43,9 @@ export default defineConfig({
         AI_GATEWAY_API_KEY: "e2e-stub-key-not-a-real-secret",
         KIMI_BASE_URL: `http://127.0.0.1:${STUB_PORT}/kimi/v1`,
         KIMI_API_KEY: "e2e-kimi-stub-not-a-real-secret",
+        TUTOR_PROVIDERS: "gateway,kimi",
+        TUTOR_ACCESS_CODE: process.env.E2E_TUTOR_ACCESS_CODE,
+        TUTOR_TOKEN_SECRET: process.env.E2E_TUTOR_TOKEN_SECRET,
         TUTOR_DAILY_LIMIT: "3",
         TUTOR_KIMI_DAILY_LIMIT: "1000",
         RATE_LIMIT_SCALE: "50",

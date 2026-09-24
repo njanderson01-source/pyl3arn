@@ -22,11 +22,12 @@ export function tutorLimits() {
 }
 
 /**
- * Provider order (an operator decision, never a learner setting): Vercel AI Gateway free credit first,
- * then Kimi as a capped fallback. TUTOR_PROVIDERS=gateway,kimi overrides; "none" disables the tutor.
+ * Provider order (an operator decision, never a learner setting): Kimi (the owner's existing subscription,
+ * capped per day) first, then the Vercel AI Gateway free credit as a later fallback (inactive until the
+ * account has a card on file / credit). TUTOR_PROVIDERS=kimi,gateway overrides; "none" disables the tutor.
  */
 export function getTutorProviders(): TutorProvider[] {
-  const ids = (process.env.TUTOR_PROVIDERS || process.env.TUTOR_PROVIDER || "gateway,kimi").toLowerCase().split(",").map((s) => s.trim());
+  const ids = (process.env.TUTOR_PROVIDERS || process.env.TUTOR_PROVIDER || "kimi,gateway").toLowerCase().split(",").map((s) => s.trim());
   if (ids.includes("none") || ids.includes("off")) return [];
   const all: Record<string, () => TutorProvider> = { gateway: () => new GatewayProvider(), kimi: () => new KimiProvider() };
   return ids.filter((id) => all[id]).map((id) => all[id]()).filter((p) => p.configured());

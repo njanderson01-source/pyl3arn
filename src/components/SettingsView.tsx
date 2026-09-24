@@ -6,6 +6,7 @@ import { requestPersistence, storageEstimate } from "@/lib/learner/storage";
 import { resetProgress } from "@/lib/learner/engine";
 import type { LearnerState } from "@/lib/learner/types";
 import { relTime } from "./ui";
+import { clearTutorToken, getTutorToken, onTutorTokenChange } from "@/lib/tutorToken";
 
 type Msg = { ok: boolean; text: string } | null;
 const Note = ({ m }: { m: Msg }) => m ? <p className={m.ok ? "small" : "error-text"} role={m.ok ? "status" : "alert"}>{m.text}</p> : null;
@@ -35,7 +36,8 @@ export function SettingsView() {
             <span>{label}</span>
           </label>
         ))}
-        <p className="small muted">Preferences save automatically. The AI Tutor is free to use with a daily message limit; there&apos;s nothing to configure (no API keys, no model choice, no subscription).</p>
+        <p className="small muted">Preferences save automatically. The AI Tutor is private: it needs the access code once per device, then has a daily message limit. There are no API keys or models to configure.</p>
+        <TutorAccess />
       </section>
       <StorageAndBackup />
       <ResetZone />
@@ -155,5 +157,18 @@ function InstallTip() {
       <h2>Add to your home screen</h2>
       <p className="small muted">On Android Chrome: open the ⋮ menu and choose <strong>Add to Home screen</strong> (or <strong>Install app</strong>). On a Windows laptop in Chrome or Edge: use the install icon in the address bar. The app then opens full-screen like a normal app, and the browser is more likely to keep your data.</p>
     </section>
+  );
+}
+
+function TutorAccess() {
+  const [has, setHas] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  useEffect(() => { setHas(!!getTutorToken()); return onTutorTokenChange(() => setHas(!!getTutorToken())); }, []);
+  return (
+    <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+      <span className="small" data-testid="tutor-access-state">{has ? "Tutor access code remembered on this device." : "No tutor access code saved on this device."}</span>
+      <button className="btn btn-ghost btn-sm" disabled={!has} data-testid="forget-tutor-code" onClick={() => { clearTutorToken(); setMsg({ ok: true, text: "Forgotten. You'll need the code again to use the tutor on this device." }); }}>Forget code on this device</button>
+      <Note m={msg} />
+    </div>
   );
 }

@@ -8,6 +8,8 @@ import { looksLikeSolution, systemPrompt } from "@/lib/server/tutor/tutor";
 import { __resetLimits } from "@/lib/server/limits";
 import { __resetCreditCache } from "@/lib/server/tutor/gateway";
 import { getLesson } from "@content/index";
+import * as accessRoute from "@/app/api/tutor/access/route";
+import { __resetAccess, redeemCode } from "@/lib/server/tutor/access";
 
 type Reply = { status: number; body: unknown };
 let gateway: (model: string) => Reply;
@@ -37,17 +39,26 @@ afterAll(() => server.close());
 
 const ok = (text: string): Reply => ({ status: 200, body: { choices: [{ message: { content: text } }], usage: { prompt_tokens: 100, completion_tokens: 10 } } });
 const lesson = getLesson("first-program")!;
-const ENV_KEYS = ["AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL", "VERCEL", "VERCEL_OIDC_TOKEN", "TUTOR_PROVIDERS", "TUTOR_PROVIDER", "TUTOR_DAILY_LIMIT", "TUTOR_GLOBAL_DAILY_LIMIT", "TUTOR_KIMI_DAILY_LIMIT", "TUTOR_IP_PER_MINUTE", "TUTOR_GATEWAY_MIN_BALANCE_USD", "TUTOR_MODELS", "KIMI_API_KEY", "KIMI_BASE_URL", "KIMI_MODEL", "RATE_LIMIT_SCALE"];
+const ENV_KEYS = ["AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL", "VERCEL", "VERCEL_OIDC_TOKEN", "TUTOR_PROVIDERS", "TUTOR_PROVIDER", "TUTOR_DAILY_LIMIT", "TUTOR_GLOBAL_DAILY_LIMIT", "TUTOR_KIMI_DAILY_LIMIT", "TUTOR_IP_PER_MINUTE", "TUTOR_GATEWAY_MIN_BALANCE_USD", "TUTOR_MODELS", "KIMI_API_KEY", "KIMI_BASE_URL", "KIMI_MODEL", "RATE_LIMIT_SCALE", "TUTOR_ACCESS_CODE", "TUTOR_TOKEN_SECRET"];
+const CODE = "correct-horse-battery";
+const ACCESS = { TUTOR_ACCESS_CODE: CODE, TUTOR_TOKEN_SECRET: "s".repeat(24) + "0123456789abcdef-test" };
+/** Sets env for a test. The access code is configured unless a test overrides it (use "" to unset). */
 function configure(env: Record<string, string>) {
   for (const k of ENV_KEYS) delete process.env[k];
-  Object.assign(process.env, env);
+  Object.assign(process.env, ACCESS, env);
+  for (const k of ENV_KEYS) if (process.env[k] === "") delete process.env[k];
 }
-const both = () => ({ AI_GATEWAY_API_KEY: "gw-test", AI_GATEWAY_BASE_URL: `${base}/gw/v1`, KIMI_API_KEY: "kimi-test", KIMI_BASE_URL: `${base}/kimi/v1` });
+/** A valid device token for the current env (redeemed from an IP nobody else uses). */
+function token() {
+  const r = redeemCode("token-helper", CODE);
+  return r.ok ? r.token : "";
+}
+const both = () => ({ TUTOR_PROVIDERS: "gateway,kimi", AI_GATEWAY_API_KEY: "gw-test", AI_GATEWAY_BASE_URL: `${base}/gw/v1`, KIMI_API_KEY: "kimi-test", KIMI_BASE_URL: `${base}/kimi/v1` });
 
 function req(method: "GET" | "POST", body?: unknown, headers: Record<string, string> = {}, ip = "1.2.3.4") {
   return new NextRequest("http://localhost:3000/api/tutor", {
     method,
-    headers: { host: "localhost:3000", "x-real-ip": ip, ...(body !== undefined ? { "content-type": "application/json", origin: "http://localhost:3000", "sec-fetch-site": "same-origin" } : {}), ...headers },
+    headers: { host: "localhost:3000", "x-real-ip": ip, authorization: `Bearer ${token()}`, ...(body !== undefined ? { "content-type": "application/json", origin: "http://localhost:3000", "sec-fetch-site": "same-origin" } : {}), ...headers },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
@@ -58,7 +69,7 @@ const ask = async (body: Record<string, unknown> = {}, ip?: string, headers?: Re
 
 beforeEach(() => {
   seen.length = 0;
-  __resetLimits(); __resetCreditCache();
+  __resetLimits(); __resetCreditCache(); __resetAccess();
   gateway = () => ok("What do you think print returns?");
   kimi = () => ok("Kimi says: try predicting first.");
   credits = { status: 200, body: { balance: "4.50", total_used: "0.50" } };
@@ -76,12 +87,22 @@ describe("availability", () => {
   });
   it("health exposes booleans only", async () => {
     const r = await (await health.GET()).json();
-    expect(r).toEqual({ ok: true, tutor: true, gatewayConfigured: true, fallbackConfigured: true });
+    expect(r).toEqual({ ok: true, tutor: true, accessCodeConfigured: true, kimiConfigured: true, gatewayConfigured: true });
+    expect(JSON.stringify(r)).not.toContain(CODE);
     expect(JSON.stringify(r)).not.toMatch(/test|http|kimi-for/);
   });
 });
 
 describe("provider order", () => {
+  it("defaults to Kimi first, gateway as the later fallback", async () => {
+    const { TUTOR_PROVIDERS: _drop, ...env } = both();
+    void _drop;
+    configure(env);
+    expect((await ask()).data.servedBy).toBe("kimi");
+    expect(seen.some((s) => s.which === "gateway")).toBe(false);
+    kimi = () => ({ status: 500, body: {} });
+    expect((await ask()).data.servedBy).toBe("gateway");
+  });
   it("uses the gateway first and sends context statelessly", async () => {
     const a = await ask({ code: "print('hi')", history: [{ role: "user", content: "earlier q" }, { role: "assistant", content: "earlier a" }], learner: { hintsUnlocked: 1, attempts: [{ passed: false, testsPassed: 1, testsTotal: 3, errorType: "NameError", failing: ["t2"] }] } });
     expect(a.data).toMatchObject({ ok: true, servedBy: "gateway" });
@@ -211,5 +232,91 @@ describe("live status", () => {
     credits = { status: 200, body: { balance: "0", total_used: "0" } };
     const s = await (await tutorRoute.GET(req("GET"))).json();
     expect(s.status.state).toBe("ready");
+  });
+});
+
+function redeem(code: unknown, ip = "5.6.7.8", headers: Record<string, string> = {}) {
+  return accessRoute.POST(new NextRequest("http://localhost:3000/api/tutor/access", {
+    method: "POST",
+    headers: { host: "localhost:3000", "x-real-ip": ip, "content-type": "application/json", origin: "http://localhost:3000", "sec-fetch-site": "same-origin", ...headers },
+    body: JSON.stringify({ code }),
+  }));
+}
+
+describe("private access code", () => {
+  it("is DISABLED (never open) when TUTOR_ACCESS_CODE is unset, even with providers and a secret", async () => {
+    configure({ ...both(), TUTOR_ACCESS_CODE: "" });
+    const s = await (await tutorRoute.GET(req("GET", undefined, { authorization: "" }))).json();
+    expect(s.status).toMatchObject({ state: "unavailable", reason: "disabled" });
+    const a = await ask({}, undefined, { authorization: "" });
+    expect(a.data.ok).toBe(false);
+    expect(a.data.status).toMatchObject({ reason: "disabled" });
+    expect((await redeem(CODE)).status).toBe(503);
+    expect(seen.filter((x) => x.which !== "credits")).toHaveLength(0);
+    expect((await (await health.GET()).json())).toMatchObject({ tutor: false, accessCodeConfigured: false });
+  });
+  it("is disabled when the token secret is missing", async () => {
+    configure({ ...both(), TUTOR_TOKEN_SECRET: "" });
+    expect((await ask({}, undefined, { authorization: "" })).data.status).toMatchObject({ reason: "disabled" });
+  });
+  it("rejects requests without a valid token (locked) and never calls a provider", async () => {
+    for (const auth of ["", "Bearer ", "Bearer nonsense", `Bearer v1.${Math.floor(Date.now() / 1000)}.${"A".repeat(43)}`, `Bearer ${CODE}`]) {
+      const a = await ask({}, undefined, { authorization: auth });
+      expect(a.status).toBe(401);
+      expect(a.data.status?.state).toBe("locked");
+      const s = await (await tutorRoute.GET(req("GET", undefined, { authorization: auth }))).json();
+      expect(s.status.state).toBe("locked");
+    }
+    expect(seen.filter((x) => x.which !== "credits")).toHaveLength(0);
+  });
+  it("wrong code is rejected with a generic message; the correct code returns a working token", async () => {
+    const bad = await redeem("correct-horse-batterx");
+    expect(bad.status).toBe(401);
+    const badBody = await bad.json();
+    expect(badBody).toEqual({ ok: false, code: "invalid", error: "That access code isn't valid." });
+    const far = await (await redeem("zzz")).json();
+    expect(far).toEqual(badBody); // same answer no matter how close
+    const good = await redeem(`  ${CODE} `);
+    expect(good.status).toBe(200);
+    const { token: t } = await good.json();
+    expect(t).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+    expect(t).not.toContain(CODE);
+    const a = await ask({}, undefined, { authorization: `Bearer ${t}` });
+    expect(a.data).toMatchObject({ ok: true });
+  });
+  it("locks an IP out after 5 wrong codes in 15 minutes (even the right code), other IPs unaffected", async () => {
+    for (let i = 0; i < 4; i++) expect((await redeem(`wrong${i}`)).status).toBe(401);
+    const fifth = await redeem("wrong5");
+    expect(fifth.status).toBe(429);
+    expect(Number(fifth.headers.get("retry-after"))).toBeGreaterThan(800);
+    const right = await redeem(CODE);
+    expect(right.status).toBe(429);
+    expect(await right.json()).not.toHaveProperty("token");
+    expect((await redeem(CODE, "8.8.4.4")).status).toBe(200);
+  });
+  it("lockout expires after the window", () => {
+    const t0 = Date.now();
+    for (let i = 0; i < 5; i++) redeemCode("7.7.7.7", "nope", t0);
+    expect(redeemCode("7.7.7.7", CODE, t0 + 60_000)).toMatchObject({ ok: false, reason: "locked" });
+    expect(redeemCode("7.7.7.7", CODE, t0 + 15 * 60_000 + 1000)).toMatchObject({ ok: true });
+  });
+  it("pauses redeeming for everyone after 50 wrong codes in an hour; issued tokens keep working", async () => {
+    const t = token();
+    const t0 = Date.now();
+    for (let i = 0; i < 50; i++) redeemCode(`20.0.${Math.floor(i / 4)}.${i}`, "nope", t0);
+    expect(redeemCode("30.0.0.1", CODE, t0)).toMatchObject({ ok: false, reason: "locked" });
+    expect((await ask({}, undefined, { authorization: `Bearer ${t}` })).data.ok).toBe(true);
+  });
+  it("tokens stop working after the token secret is rotated, and after the code is changed", async () => {
+    const t = token();
+    expect((await ask({}, undefined, { authorization: `Bearer ${t}` })).data.ok).toBe(true);
+    configure({ ...both(), TUTOR_TOKEN_SECRET: "rotated-secret-".padEnd(40, "x") });
+    expect((await ask({}, undefined, { authorization: `Bearer ${t}` })).status).toBe(401);
+    configure({ ...both(), TUTOR_ACCESS_CODE: "a-new-code" });
+    expect((await ask({}, undefined, { authorization: `Bearer ${t}` })).status).toBe(401);
+  });
+  it("access endpoint rejects cross-site and non-JSON requests", async () => {
+    expect((await redeem(CODE, undefined, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await redeem(CODE, undefined, { "content-type": "text/plain" })).status).toBe(415);
   });
 });

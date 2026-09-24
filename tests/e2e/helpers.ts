@@ -56,3 +56,20 @@ export async function gotoStep(page: Page, lessonId: string, stepLabel: string) 
 export async function waitSaved(page: Page) {
   await expect(page.getByTestId("save-state")).toHaveText(/Saved/, { timeout: 15_000 });
 }
+
+/** Access code for the private tutor: the local e2e server uses a random per-run code; live runs read it from env (never logged). */
+export const tutorCode = () => (isRemote ? process.env.TUTOR_ACCESS_CODE ?? "" : process.env.E2E_TUTOR_ACCESS_CODE ?? "");
+
+/** Enters the tutor access code in the (already open) tutor panel and waits for it to unlock. */
+export async function unlockTutor(page: Page, code = tutorCode()) {
+  await expect(page.getByTestId("tutor-access")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tutor-access-code").fill(code);
+  await page.getByTestId("tutor-access-submit").click();
+  await expect(page.getByTestId("tutor-access")).toBeHidden({ timeout: 30_000 });
+}
+
+/** Opens Help → AI Tutor on the current exercise. */
+export async function openTutorTab(page: Page) {
+  await page.getByRole("tab", { name: "Help" }).click();
+  await page.getByRole("tab", { name: "AI Tutor" }).click();
+}

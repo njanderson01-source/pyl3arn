@@ -6,6 +6,7 @@ import { LEVELS } from "@/lib/learner/mastery";
 import { dayKey, DAY } from "../util";
 import { hit, peek, refund } from "../limits";
 import { getTutorProviders, tutorLimits } from "./config";
+import { accessConfigured, verifyToken } from "./access";
 import { ProviderError, type ChatMessage } from "./provider";
 
 export const TUTOR_MODES = ["explain", "review", "traceback", "hint", "why", "predict", "free"] as const;
@@ -37,13 +38,18 @@ export type TutorRequest = z.infer<typeof TutorRequestSchema>;
 export type TutorStatus =
   | { state: "ready"; remainingToday: number; dailyLimit: number }
   | { state: "limit"; remainingToday: 0; dailyLimit: number; message: string }
-  | { state: "unavailable"; reason: string; message: string };
+  | { state: "unavailable"; reason: string; message: string }
+  | { state: "locked"; message: string };
+
+export const LOCKED_MSG = "The AI Tutor is private. Enter the tutor access code once on this device to use it. Lessons, hints and the code lab work without it.";
+export const DISABLED_MSG = "The AI Tutor is switched off on this server. Everything else (lessons, hints, tests, debugging guides, projects) works without it.";
 
 export const UNAVAILABLE_MSG = "The AI Tutor isn't available right now. Everything else (lessons, hints, tests, debugging guides, projects) works without it.";
 const clip = (s: string | undefined, n: number) => (s ? (s.length > n ? s.slice(0, n) + "\n…[truncated]" : s) : "");
 const ipKey = (ip: string) => createHash("sha256").update(`tutor:${ip}`).digest("hex").slice(0, 24);
 
 export function tutorStatus(ip: string): TutorStatus {
+  if (!accessConfigured()) return { state: "unavailable", reason: "disabled", message: DISABLED_MSG };
   const providers = getTutorProviders();
   if (!providers.length) return { state: "unavailable", reason: "not_configured", message: UNAVAILABLE_MSG };
   const L = tutorLimits();
@@ -51,6 +57,13 @@ export function tutorStatus(ip: string): TutorStatus {
   const mine = peek(`ipday:${ipKey(ip)}`, L.perIpDaily, DAY);
   if (mine.remaining <= 0) return { state: "limit", remainingToday: 0, dailyLimit: L.perIpDaily, message: `You've reached today's tutor limit (${L.perIpDaily} messages). It resets at midnight UTC. Hints, tests and the debugging guides still work.` };
   return { state: "ready", remainingToday: mine.remaining, dailyLimit: L.perIpDaily };
+}
+
+/** Status as seen by one request: disabled without a server code, locked without a valid device token. */
+export async function tutorStatusFor(ip: string, token: string | null): Promise<TutorStatus> {
+  if (!accessConfigured()) return { state: "unavailable", reason: "disabled", message: DISABLED_MSG };
+  if (!verifyToken(token)) return { state: "locked", message: LOCKED_MSG };
+  return tutorStatusLive(ip);
 }
 
 /** Like tutorStatus, but also asks each provider whether it can serve right now (credit reserve, Kimi cap). */
@@ -173,8 +186,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   upstream: "The AI Tutor couldn't answer just now. Please try again in a moment.",
 };
 
-export async function askTutor(ip: string, req: TutorRequest): Promise<TutorReply> {
-  const status = await tutorStatusLive(ip);
+export async function askTutor(ip: string, req: TutorRequest, token: string | null): Promise<TutorReply> {
+  const status = await tutorStatusFor(ip, token);
   if (status.state !== "ready") return { ok: false, status };
   const L = tutorLimits();
   const who = ipKey(ip);

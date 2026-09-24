@@ -4,7 +4,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { setCode, runAndWait, checkAndWait } from "./helpers";
+import { setCode, runAndWait, checkAndWait, unlockTutor, openTutorTab, tutorCode } from "./helpers";
 import { getLesson, getProject } from "../../content/index";
 
 test("live: 20-step acceptance as a new learner (real Python, real tutor)", async ({ page, context }, info) => {
@@ -13,6 +13,8 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   const steps: Record<string, string> = {};
   const ok = (n: number, name: string, note = "ok") => { steps[`${String(n).padStart(2, "0")} ${name}`] = note; };
   const lesson = getLesson("first-program")!;
+  const access: Record<string, boolean> = { wrongCodeRejected: false, correctCodeAccepted: false, rememberedAfterReload: false };
+  let extra: Record<string, unknown> = {};
 
   // 1–3 open, understand, start
   await page.goto("/");
@@ -56,26 +58,50 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await expect(page.locator(".hint")).toHaveCount(1);
   ok(14, "get a hint");
 
-  // 16 contextual tutoring: one real request
+  // 16 contextual tutoring (private tutor): wrong code rejected, right code accepted and remembered,
+  // then ONE real question about the failing exercise with its traceback.
+  const code = tutorCode();
+  expect(code !== "", "TUTOR_ACCESS_CODE must be set in the test runner's env for live runs").toBe(true);
   await page.getByRole("tab", { name: "AI Tutor" }).click();
-  let tutor: { servedBy?: string; ok?: boolean; status?: { state: string; reason?: string; message?: string } } = {};
-  const readyOrNot = page.getByRole("button", { name: "Give me a hint" }).or(page.getByTestId("tutor-status"));
-  await expect(readyOrNot.first()).toBeVisible();
-  if (await page.getByRole("button", { name: "Give me a hint" }).isVisible()) {
-    const [resp] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/api/tutor") && r.request().method() === "POST", { timeout: 60_000 }),
-      page.getByRole("button", { name: "Give me a hint" }).click(),
-    ]);
-    tutor = await resp.json();
-    if (tutor.ok) {
-      await expect(page.getByTestId("tutor-reply").last()).toBeVisible();
-      ok(16, "contextual tutoring", `real reply served by ${tutor.servedBy}`);
-    } else ok(16, "contextual tutoring", `BLOCKED: ${tutor.status?.reason}: ${tutor.status?.message}`);
-  } else {
-    const msg = await page.getByTestId("tutor-status").innerText();
-    tutor = { ok: false, status: { state: "unavailable", message: msg } };
-    ok(16, "contextual tutoring", `BLOCKED: ${msg}`);
-  }
+  await expect(page.getByTestId("tutor-access")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tutor-access-code").fill("definitely-not-the-code");
+  await page.getByTestId("tutor-access-submit").click();
+  await expect(page.getByTestId("tutor-access-error")).toContainText("isn't valid");
+  access.wrongCodeRejected = true;
+  await unlockTutor(page, code);
+  access.correctCodeAccepted = true;
+  await page.reload();
+  await page.getByTestId("run").first().waitFor();
+  await openTutorTab(page);
+  await expect(page.getByRole("button", { name: "Give me a hint" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("tutor-access")).toHaveCount(0);
+  access.rememberedAfterReload = true;
+  // Reproduce the traceback (the editor kept the broken code), then ask about it.
+  await page.getByRole("tab", { name: "Code" }).click();
+  await runAndWait(page);
+  await expect(page.getByTestId("error-box")).toContainText("NameError");
+  await openTutorTab(page);
+  let tutor: { servedBy?: string; ok?: boolean; reply?: string; status?: { state: string; reason?: string; message?: string } } = {};
+  const question = "My exercise fails with NameError: name 'goal' is not defined on line 2. Why, and how should I think about fixing it?";
+  await page.getByPlaceholder("Ask a question…").fill(question);
+  const [resp] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/tutor") && r.request().method() === "POST", { timeout: 60_000 }),
+    page.getByRole("button", { name: "Send" }).click(),
+  ]);
+  tutor = await resp.json();
+  let dumpedSolution: boolean | null = null;
+  if (tutor.ok && tutor.reply) {
+    await expect(page.getByTestId("tutor-reply").last()).toBeVisible();
+    const solLines = lesson.exercise.solution.code.split("\n").map((l) => l.trim()).filter((l) => l.length > 8 && !l.startsWith("#"));
+    const hits = solLines.filter((l) => tutor.reply!.includes(l)).length;
+    dumpedSolution = solLines.length > 0 && hits >= Math.ceil(solLines.length * 0.6);
+    ok(16, "contextual tutoring", `real reply served by ${tutor.servedBy}; solution dumped: ${dumpedSolution}`);
+    if (process.env.SCREENSHOTS) {
+      await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await page.screenshot({ path: `/workspace/pytutor/screenshots/05-ai-tutor-${info.project.name}.png` });
+    }
+  } else ok(16, "contextual tutoring", `BLOCKED: ${tutor.status?.reason}: ${tutor.status?.message}`);
+  extra = { question, reply: tutor.reply ?? null, dumpedSolution };
 
   // 12 complete the exercise, 13 automated validation (passing)
   await setCode(page, lesson.exercise.solution.code);
@@ -120,5 +146,5 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await expect(again.locator("main")).toBeVisible();
   ok(20, "continue");
 
-  writeFileSync(`/workspace/pytutor/live-results-${info.project.name}.json`, JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null } }, null, 2));
+  writeFileSync(`/workspace/pytutor/live-results-${info.project.name}.json`, JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, access, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null, ...extra } }, null, 2));
 });

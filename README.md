@@ -109,21 +109,35 @@ before explaining, walk through tracebacks, and never write the full solution be
 server-side filter replaces replies that reproduce the locked solution. Lessons, hints and debugging guides
 remain the main teaching material. The tutor supports them and is never the only source.
 
+### Private access code
+The tutor is **private**. The server needs `TUTOR_ACCESS_CODE` (chosen by the owner) and `TUTOR_TOKEN_SECRET`
+(random, at least 32 characters, stored only in Vercel). **If either is missing, the tutor is disabled, never open.**
+- On each device you enter the code once (AI Tutor panel → "Enter tutor access code"). The server compares it in
+  constant time and returns a signed device token (HMAC-SHA256 with `TUTOR_TOKEN_SECRET`, valid for a year). The
+  browser keeps only that token (localStorage on this device, not in backups). The code itself is never stored.
+- Every `/api/tutor` call must carry the token (`Authorization: Bearer …`). Without it the API answers 401
+  "locked" and no AI provider is called. Rotating either the code or the secret invalidates every token.
+- Brute-force protection (in memory, per instance): 5 wrong codes from one IP within 15 minutes lock that IP out
+  of redeeming for 15 minutes. 50 wrong codes overall in an hour pause redeeming for everyone until the hour ends
+  (tokens that were already issued keep working). Every wrong code gets the same message.
+- Settings → "Forget code on this device" deletes the token.
+- Lessons, the code lab, hints, tests, projects and backups never need the code.
+
 ### Provider order
-1. **Vercel AI Gateway** (OpenAI-compatible, authenticated by the deployment's OIDC token, so no key exists).
-   It uses the team's **free monthly AI Gateway credit**. No credits are purchased and auto top-up stays off,
-   so the gateway itself refuses (HTTP 402) once the free credit is gone. **Budget guard:** before each call the
-   server reads the live balance (`GET /v1/credits`, cached 60 s) and skips the gateway while it's below
-   `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). Models: `TUTOR_MODELS` (default
-   `spacexai/grok-4.1-fast-non-reasoning`, then `google/gemini-2.5-flash-lite`).
-2. **Kimi (fallback)**, via the OpenAI-compatible Kimi Code endpoint (`https://api.kimi.com/coding/v1`, model
-   `kimi-for-coding`), with `KIMI_API_KEY` stored as an encrypted server-side env var. It's used only when the
-   gateway is unconfigured, errors, or hits the budget guard. It has its **own daily cap**
+1. **Kimi (primary)**, via the OpenAI-compatible Kimi Code endpoint (`https://api.kimi.com/coding/v1`, model
+   `kimi-for-coding`), with `KIMI_API_KEY` stored as an encrypted server-side env var. It has its **own daily cap**
    (`TUTOR_KIMI_DAILY_LIMIT`, default 40) so it can't drain the owner's Kimi coding quota, and it sends an
-   honest `User-Agent: python-ai-tutor/1.0`. *Terms caveat:* Kimi Code memberships are meant for personal,
-   interactive use. Using the key for your own learning is the intended case, but letting other people use it
-   (for example through a public URL) could count as account sharing. Leave `KIMI_API_KEY` unset if the app is
-   shared.
+   honest `User-Agent: python-ai-tutor/1.0`. *Terms caveat:* Kimi Code memberships are for personal, interactive
+   use, and the coding endpoint is reported to accept only recognised coding-agent clients. This app does not
+   spoof a client identity, so Kimi may refuse it (403). That's why the tutor is locked to the owner by the access code.
+2. **Vercel AI Gateway (later fallback)** (OpenAI-compatible, authenticated by the deployment's OIDC token, so no
+   key exists). It uses the team's free monthly AI Gateway credit, which Vercel only unlocks once a card is on
+   file, so it stays inactive until then. No credits are purchased and auto top-up stays off. **Budget guard:**
+   before each call the server reads the live balance (`GET /v1/credits`, cached 60 s) and skips the gateway
+   while it's below `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). Models: `TUTOR_MODELS` (default
+   `spacexai/grok-4.1-fast-non-reasoning`, then `google/gemini-2.5-flash-lite`).
+
+`TUTOR_PROVIDERS` sets the order (default `kimi,gateway`; `none` switches the tutor off).
 
 ### Tutor limits (exact guarantee)
 - Per client IP: 6 requests/minute and `TUTOR_DAILY_LIMIT` (default 40) per UTC day. Global: `TUTOR_GLOBAL_DAILY_LIMIT`
@@ -142,7 +156,11 @@ remain the main teaching material. The tutor supports them and is never the only
 
 1. `vercel link` (project `python-ai-tutor`), then `vercel deploy --prod`. No database or integrations are needed.
 2. AI Gateway works through OIDC automatically. **Don't buy credits and leave auto top-up off.**
-3. Optional Kimi fallback: `printf %s "$KIMI_API_KEY" | vercel env add KIMI_API_KEY production` (encrypted, server-only), then redeploy.
-4. Check `/api/health`. It returns only booleans: `tutor`, `gatewayConfigured`, `fallbackConfigured`.
+3. Tutor secrets (encrypted, server-only; values are piped, never typed into logs):
+   `printf %s "$KIMI_API_KEY" | vercel env add KIMI_API_KEY production`,
+   `printf %s "$TUTOR_ACCESS_CODE" | vercel env add TUTOR_ACCESS_CODE production`,
+   `openssl rand -base64 48 | tr -d '\n' | vercel env add TUTOR_TOKEN_SECRET production`,
+   `printf kimi,gateway | vercel env add TUTOR_PROVIDERS production`, then redeploy.
+4. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `kimiConfigured`, `gatewayConfigured`.
 
 See `.env.example` for all variables.
