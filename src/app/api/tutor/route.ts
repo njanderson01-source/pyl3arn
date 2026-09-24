@@ -1,27 +1,22 @@
-import { z } from "zod";
-import { route, HttpError } from "@/lib/server/http";
-import { askTutor, tutorHistory, tutorStatus, TUTOR_MODES } from "@/lib/server/tutor/tutor";
+import type { NextRequest } from "next/server";
+import { checkSameOrigin, clientIp, errorResponse, json, readJson, HttpError } from "@/lib/server/http";
+import { askTutor, tutorStatus, TutorRequestSchema } from "@/lib/server/tutor/tutor";
 
-const Key = z.string().regex(/^[a-z]+:[a-z0-9:-]{1,100}$/);
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-export const GET = route({ auth: "required" }, async ({ db, user, req }) => {
-  const key = Key.safeParse(req.nextUrl.searchParams.get("contextKey"));
-  if (!key.success) throw new HttpError(400, "invalid", "Invalid context.");
-  return { status: await tutorStatus(db, user!.id), messages: await tutorHistory(db, user!.id, key.data) };
-});
+/** Tutor availability for this client. Stateless: no accounts, no stored history. */
+export async function GET(req: NextRequest) {
+  try { return json({ status: tutorStatus(clientIp(req)) }); } catch (e) { return errorResponse(e); }
+}
 
-const Body = z.object({
-  contextKey: Key,
-  mode: z.enum(TUTOR_MODES).default("free"),
-  message: z.string().max(2000).default(""),
-  itemId: z.string().max(80).optional(),
-  lessonId: z.string().max(80).optional(),
-  code: z.string().max(20_000).optional(),
-  output: z.string().max(10_000).optional(),
-  error: z.string().max(10_000).optional(),
-});
-
-export const POST = route({ auth: "required", body: Body, limits: [{ name: "tutor", limit: 8, windowMs: 60_000, by: "user" }] }, async ({ db, user, body }) => {
-  if (body.mode === "free" && !body.message.trim()) throw new HttpError(400, "invalid", "Type a question first.");
-  return askTutor(db, user!.id, body);
-});
+export async function POST(req: NextRequest) {
+  try {
+    checkSameOrigin(req);
+    const parsed = TutorRequestSchema.safeParse(await readJson(req, 64 * 1024));
+    if (!parsed.success) throw new HttpError(400, "invalid", "The tutor request was malformed.");
+    if (parsed.data.mode === "free" && !parsed.data.message.trim()) throw new HttpError(400, "invalid", "Type a question first.");
+    const r = await askTutor(clientIp(req), parsed.data);
+    return json(r, { status: r.ok ? 200 : "retryAfterSec" in r && r.retryAfterSec ? 429 : 200, headers: "retryAfterSec" in r && r.retryAfterSec ? { "Retry-After": String(r.retryAfterSec) } : undefined });
+  } catch (e) { return errorResponse(e); }
+}

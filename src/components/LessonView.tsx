@@ -1,32 +1,44 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { PublicLesson } from "@/lib/server/public-content";
-import { api, ApiError } from "@/lib/client/api";
+import type { Lesson } from "@content/schema";
 import { CodeLab } from "./CodeLab";
+import { useApp } from "./AppProvider";
+import { errorTypeLabel } from "./ui";
+import { touchLesson, recordMasteryCheck, saveCode, checkPassMark, EngineError } from "@/lib/learner/engine";
 import { Markdown } from "./Markdown";
 import { getRunner, type RunResult } from "@/lib/runner/runner";
 
 const STEPS = [
-  { id: "objective", label: "Goal" }, { id: "explanation", label: "Learn" }, { id: "syntax", label: "Syntax" },
+  { id: "objective", label: "Goal" }, { id: "why", label: "Why it matters" }, { id: "explanation", label: "Learn" }, { id: "syntax", label: "Syntax" },
   { id: "example", label: "Example" }, { id: "reverse", label: "Reverse-engineer" }, { id: "prediction", label: "Predict" },
   { id: "experiment", label: "Experiment" }, { id: "exercise", label: "Exercise" }, { id: "drill", label: "Debug drill" },
   { id: "explain", label: "Explain it back" }, { id: "check", label: "Mastery check" },
 ] as const;
 
-interface Props { lesson: PublicLesson; doneSteps: string[]; status: string | null; next: { id: string; title: string } | null; conceptTitles: Record<string, string> }
+interface Props { lesson: Lesson; next: { id: string; title: string } | null; conceptTitles: Record<string, string> }
 
-export function LessonView({ lesson, doneSteps, status, next, conceptTitles }: Props) {
-  const firstOpen = STEPS.findIndex((s) => !doneSteps.includes(s.id));
-  const [i, setI] = useState(firstOpen === -1 ? 0 : firstOpen);
-  const [done, setDone] = useState(new Set(doneSteps));
-  const [completed, setCompleted] = useState(status === "completed");
+export function LessonView({ lesson, next, conceptTitles }: Props) {
+  const { state, repo, catalog } = useApp();
+  const lp = state.lessons[lesson.id];
+  const [i, setI] = useState(() => {
+    // ?step=… keeps your place across reloads; otherwise resume at the first step you haven't visited.
+    const fromUrl = typeof window !== "undefined" ? STEPS.findIndex((s) => s.id === new URLSearchParams(window.location.search).get("step")) : -1;
+    if (fromUrl >= 0) return fromUrl;
+    const doneSteps = lp?.steps ?? [];
+    const firstOpen = STEPS.findIndex((s) => !doneSteps.includes(s.id));
+    return firstOpen === -1 ? 0 : firstOpen;
+  });
+  const done = new Set(lp?.steps ?? []);
+  const completed = lp?.status === "completed";
   const step = STEPS[i];
 
   useEffect(() => {
-    void api("/api/lessons/progress", { body: { lessonId: lesson.id, step: step.id } }).then(() => setDone((d) => new Set(d).add(step.id))).catch(() => {});
+    repo.mutate((d) => touchLesson(d, catalog, lesson.id, step.id));
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("step") !== step.id) { url.searchParams.set("step", step.id); window.history.replaceState(window.history.state, "", url); }
     window.scrollTo({ top: 0 });
-  }, [i, lesson.id, step.id]);
+  }, [i, lesson.id, step.id, repo, catalog]);
 
   return (
     <div className="page page-narrow">
@@ -42,7 +54,7 @@ export function LessonView({ lesson, doneSteps, status, next, conceptTitles }: P
       </nav>
       <h2 data-testid="step-title">{step.label}</h2>
       <div className="stack">
-        <StepBody lesson={lesson} step={step.id} conceptTitles={conceptTitles} onCompleted={() => setCompleted(true)} next={next} />
+        <StepBody lesson={lesson} step={step.id} conceptTitles={conceptTitles} next={next} />
       </div>
       <div className="step-nav">
         <button className="btn" disabled={i === 0} onClick={() => setI(i - 1)}>← Back</button>
@@ -53,15 +65,16 @@ export function LessonView({ lesson, doneSteps, status, next, conceptTitles }: P
   );
 }
 
-function StepBody({ lesson, step, conceptTitles, onCompleted, next }: { lesson: PublicLesson; step: string; conceptTitles: Record<string, string>; onCompleted: () => void; next: Props["next"] }) {
+function StepBody({ lesson, step, conceptTitles, next }: { lesson: Lesson; step: string; conceptTitles: Record<string, string>; next: Props["next"] }) {
   switch (step) {
     case "objective":
       return (
         <>
           <div className="card"><h3>By the end you can</h3><p>{lesson.objective}</p><p className="small muted">About {lesson.minutes} minutes · Concepts: {lesson.concepts.map((c) => conceptTitles[c] ?? c).join(", ")}</p></div>
-          <div className="card"><h3>Why it matters</h3><Markdown text={lesson.whyItMatters} /></div>
         </>
       );
+    case "why":
+      return <div className="card"><Markdown text={lesson.whyItMatters} /></div>;
     case "explanation":
       return <div className="card"><Markdown text={lesson.explanation} /></div>;
     case "syntax":
@@ -70,7 +83,7 @@ function StepBody({ lesson, step, conceptTitles, onCompleted, next }: { lesson: 
       return (
         <>
           <p>Run the example and compare the output with the walkthrough.</p>
-          <CodeLab contextKey={`lesson:${lesson.id}:example`} starter={lesson.example.code} stdin={lesson.example.stdin} files={lesson.example.files} autosave={false} showHelp={false} title="Example" />
+          <CodeLab contextKey={`lesson:${lesson.id}:example`} starter={lesson.example.code} stdin={lesson.example.stdin} files={lesson.example.files} argv={lesson.example.argv} autosave={false} showHelp={false} title="Example" />
           <div className="card"><h3>Walkthrough</h3><Markdown text={lesson.example.walkthrough} /></div>
         </>
       );
@@ -93,27 +106,27 @@ function StepBody({ lesson, step, conceptTitles, onCompleted, next }: { lesson: 
           <div className="card"><Markdown text={lesson.experiment.instructions} />
             {lesson.experiment.infinite && <p className="notice notice-warn small">This program never ends on its own. Run it, watch it, then press <strong>■ Stop</strong>.</p>}
             <h3>Try this</h3><ul>{lesson.experiment.tryThis.map((t, j) => <li key={j}>{t}</li>)}</ul></div>
-          <CodeLab contextKey={`lesson:${lesson.id}:experiment`} starter={lesson.experiment.code} stdin={lesson.experiment.stdin} files={lesson.experiment.files} lessonId={lesson.id} concepts={lesson.concepts} title="Experiment" />
+          <CodeLab contextKey={`lesson:${lesson.id}:experiment`} starter={lesson.experiment.code} stdin={lesson.experiment.stdin} files={lesson.experiment.files} argv={lesson.experiment.argv} lessonId={lesson.id} concepts={lesson.concepts} title="Experiment" />
         </>
       );
     case "exercise":
       return (
         <>
           <div className="card"><h3>{lesson.exercise.title}</h3><Markdown text={lesson.exercise.instructions} /></div>
-          <CodeLab contextKey={`ex:${lesson.exercise.id}`} starter={lesson.exercise.starter} stdin={lesson.exercise.stdin} files={lesson.exercise.files} tests={lesson.exercise.tests} itemId={lesson.exercise.id} lessonId={lesson.id} concepts={lesson.exercise.concepts} title="Exercise" onGraded={(a) => { if (a.lessonCompleted) onCompleted(); }} />
+          <CodeLab contextKey={`ex:${lesson.exercise.id}`} starter={lesson.exercise.starter} stdin={lesson.exercise.stdin} files={lesson.exercise.files} argv={lesson.exercise.argv} tests={lesson.exercise.tests} itemId={lesson.exercise.id} lessonId={lesson.id} concepts={lesson.exercise.concepts} hints={lesson.exercise.hints} solution={lesson.exercise.solution} title="Exercise" />
         </>
       );
     case "drill":
-      return <Drill lesson={lesson} onCompleted={onCompleted} />;
+      return <Drill lesson={lesson} />;
     case "explain":
       return <ExplainBack lesson={lesson} />;
     case "check":
-      return <MasteryCheck lesson={lesson} onCompleted={onCompleted} next={next} />;
+      return <MasteryCheck lesson={lesson} next={next} />;
   }
   return null;
 }
 
-function Prediction({ lesson }: { lesson: PublicLesson }) {
+function Prediction({ lesson }: { lesson: Lesson }) {
   const p = lesson.prediction;
   const [choice, setChoice] = useState<number | null>(null);
   const [locked, setLocked] = useState(false);
@@ -133,7 +146,7 @@ function Prediction({ lesson }: { lesson: PublicLesson }) {
         <div className="card" role="status">
           <strong>{choice === p.answer ? "Correct! ✓" : "Not quite."}</strong>
           <Markdown text={p.explanation} />
-          <button className="btn small" onClick={async () => setRun(await getRunner().run({ code: p.code, stdin: p.stdin, files: p.files }))}>▶ Run it to see for real</button>
+          <button className="btn small" onClick={async () => setRun(await getRunner().run({ code: p.code, stdin: p.stdin, files: p.files, argv: p.argv }))}>▶ Run it to see for real</button>
           {run && <pre className="output" style={{ marginTop: 8 }}>{run.output}{run.error ? `\n${run.error.type}: ${run.error.message}` : ""}</pre>}
         </div>
       )}
@@ -141,19 +154,19 @@ function Prediction({ lesson }: { lesson: PublicLesson }) {
   );
 }
 
-function Drill({ lesson, onCompleted }: { lesson: PublicLesson; onCompleted: () => void }) {
+function Drill({ lesson }: { lesson: Lesson }) {
   const d = lesson.drill;
   const [tries, setTries] = useState(0);
   const [passed, setPassed] = useState(false);
   return (
     <>
       <div className="card">
-        <p><span className="pill warn">{d.errorType}</span></p>
+        <p><span className="pill warn">{errorTypeLabel(d.errorType)}</span></p>
         <Markdown text={d.scenario} />
         <p className="small muted">This code has a bug. Run it, read what happens, find the cause, and fix it so the tests pass.</p>
       </div>
-      <CodeLab contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} tests={d.tests} itemId={d.id} lessonId={lesson.id} concepts={d.concepts} title="Debug drill"
-        onRan={() => setTries((t) => t + 1)} onGraded={(a) => { setTries((t) => t + 1); if (a.passed) setPassed(true); if (a.lessonCompleted) onCompleted(); }} />
+      <CodeLab contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} argv={d.argv} tests={d.tests} itemId={d.id} lessonId={lesson.id} concepts={d.concepts} hints={d.hints} solution={d.solution} title="Debug drill"
+        onRan={() => setTries((t) => t + 1)} onGraded={(a) => { setTries((t) => t + 1); if (a.passed) setPassed(true); }} />
       <div className="card">
         <h3>Debugging guide</h3>
         <details className="reveal"><summary>1. What happened?</summary><Markdown text={d.what} /></details>
@@ -171,13 +184,15 @@ function Drill({ lesson, onCompleted }: { lesson: PublicLesson; onCompleted: () 
   );
 }
 
-function ExplainBack({ lesson }: { lesson: PublicLesson }) {
+function ExplainBack({ lesson }: { lesson: Lesson }) {
   const [text, setText] = useState("");
   const [shown, setShown] = useState(false);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const key = `explain:${lesson.id}`;
-  useEffect(() => { api<{ code: string | null }>(`/api/code?key=${key}`).then((r) => { if (r.code) { setText(r.code); setShown(true); } }).catch(() => {}); }, [key]);
-  const save = () => { setShown(true); void api("/api/code", { method: "PUT", body: { key, code: text, stdin: "" } }).catch(() => {}); };
+  const { state, repo } = useApp();
+  const saved = state.code[key]?.code;
+  useEffect(() => { if (saved) { setText(saved); setShown(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = () => { setShown(true); repo.mutate((d) => saveCode(d, key, text, "")); };
   return (
     <>
       <div className="card"><Markdown text={lesson.explainBack.prompt} /></div>
@@ -201,22 +216,23 @@ function ExplainBack({ lesson }: { lesson: PublicLesson }) {
 }
 
 interface CheckResult { passed: boolean; correct: number; total: number; needed: number; results: { id: string; correct: boolean; answer: number; explanation: string }[]; lessonCompleted: boolean }
-function MasteryCheck({ lesson, onCompleted, next }: { lesson: PublicLesson; onCompleted: () => void; next: Props["next"] }) {
+function MasteryCheck({ lesson, next }: { lesson: Lesson; next: Props["next"] }) {
+  const { repo, catalog } = useApp();
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [res, setRes] = useState<CheckResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true); setErr(null);
+  const busy = false;
+  const submit = () => {
+    setErr(null);
+    const results = lesson.masteryCheck.map((q) => ({ id: q.id, correct: answers[q.id] === q.answer, answer: q.answer, explanation: q.explanation }));
     try {
-      const r = await api<CheckResult>("/api/mastery-check", { body: { lessonId: lesson.id, answers } });
-      setRes(r);
-      if (r.lessonCompleted) onCompleted();
-    } catch (e) { setErr(e instanceof ApiError ? e.message : "Couldn't submit."); } finally { setBusy(false); }
+      const r = repo.mutate((d) => recordMasteryCheck(d, catalog, lesson.id, results));
+      setRes({ ...r, results });
+    } catch (e) { setErr(e instanceof EngineError ? e.message : "Couldn't record your answers."); }
   };
   return (
     <>
-      <p className="muted">Answer without looking back. You need {Math.max(lesson.masteryCheck.length - 1, Math.ceil(lesson.masteryCheck.length * 0.8))} of {lesson.masteryCheck.length}.</p>
+      <p className="muted">Answer without looking back. You need {checkPassMark(lesson.masteryCheck.length)} of {lesson.masteryCheck.length}.</p>
       {lesson.masteryCheck.map((q, qi) => {
         const r = res?.results.find((x) => x.id === q.id);
         return (

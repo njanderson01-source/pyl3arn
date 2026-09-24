@@ -1,16 +1,19 @@
 "use client";
-import { useState } from "react";
-import type { PublicReviewItem } from "@/lib/server/public-content";
+import { useMemo, useState } from "react";
+import type { ReviewItem } from "@content/schema";
+import { useApp } from "./AppProvider";
+import { reviewQueue, masteryList } from "@/lib/learner/engine";
 import { CodeLab } from "./CodeLab";
 import { Markdown } from "./Markdown";
 import { Level } from "./ui";
 
-interface QueueItem { conceptId: string; conceptTitle: string; reason: string; dueAt: number; due: boolean; streak: number; intervalDays: number; itemId: string | null }
 const REASONS: Record<string, string> = { struggled: "You found this tricky", solution: "You revealed a solution", mistake: "A recurring mistake", spaced: "Spaced review" };
 
-export function ReviewView({ queue, items, mastery }: { queue: QueueItem[]; items: PublicReviewItem[]; mastery: { conceptId: string; title: string; level: number }[] }) {
+export function ReviewView({ items }: { items: ReviewItem[] }) {
+  const { state, catalog } = useApp();
   const [active, setActive] = useState<string | null>(null);
-  const [q, setQ] = useState(queue);
+  const q = useMemo(() => reviewQueue(state, catalog), [state, catalog]);
+  const mastery = useMemo(() => masteryList(state, catalog), [state, catalog]);
   const item = items.find((i) => i.id === active);
   const due = q.filter((x) => x.due);
   const upcoming = q.filter((x) => !x.due);
@@ -20,8 +23,8 @@ export function ReviewView({ queue, items, mastery }: { queue: QueueItem[]; item
         <button className="btn ghost small" onClick={() => setActive(null)}>← Back to review queue</button>
         <h1 style={{ margin: 0 }}>Review: {mastery.find((m) => m.conceptId === item.concept)?.title}</h1>
         <div className="card"><h3>{item.title}</h3><Markdown text={item.instructions} /></div>
-        <CodeLab key={item.id} contextKey={`review:${item.id}`} starter={item.starter} stdin={item.stdin} files={item.files} tests={item.tests} itemId={item.id} concepts={item.concepts} title="Review exercise"
-          onGraded={(a) => { if (a.passed) setQ((qq) => qq.map((x) => x.itemId === item.id ? { ...x, due: false } : x)); }} />
+        <CodeLab key={item.id} contextKey={`review:${item.id}`} starter={item.starter} stdin={item.stdin} files={item.files} argv={item.argv} tests={item.tests} itemId={item.id} concepts={item.concepts}
+          hints={item.hints} solution={item.solution} title="Review exercise" />
       </div>
     );
   }
@@ -49,7 +52,7 @@ export function ReviewView({ queue, items, mastery }: { queue: QueueItem[]; item
       )}
       <section className="card">
         <h2>Practise any concept</h2>
-        <p className="muted small">Extra practice counts toward mastery.</p>
+        <p className="muted small">Extra practice counts toward mastery. Review problems use new situations, not the lesson&apos;s own examples, so you practise applying the idea.</p>
         <div className="list">
           {items.map((it) => {
             const m = mastery.find((x) => x.conceptId === it.concept);

@@ -1,98 +1,70 @@
 import "server-only";
-import { ProviderError, type CompletionRequest, type CompletionResult, type TutorProvider } from "./provider";
+import { ProviderError, openAiCompatibleChat, type CompletionRequest, type TutorProvider } from "./provider";
 
 /**
- * Vercel AI Gateway adapter (OpenAI-compatible Chat Completions endpoint).
- *
- * Auth: on Vercel deployments the short-lived OIDC token (VERCEL_OIDC_TOKEN / x-vercel-oidc-token) is used
- * automatically, so no key exists anywhere in the client or the learner sandbox. AI_GATEWAY_API_KEY is an
- * optional server-side fallback for self-hosting. Only free-tier-eligible, low-cost models are listed.
+ * Vercel AI Gateway (OpenAI-compatible). On Vercel, auth is the deployment's short-lived OIDC token, so no key
+ * exists anywhere. Spending is bounded by the team's free monthly credit: we never buy credits, so when the credit
+ * is gone the gateway refuses (402). Before each call we also read the live credit balance (GET /v1/credits) and
+ * stop using the gateway while it is below TUTOR_GATEWAY_MIN_BALANCE_USD, keeping a reserve.
  */
-
-// USD per 1M tokens (input, output), from https://vercel.com/ai-gateway/models (checked 2026-09-24).
-export const PRICES: Record<string, [number, number]> = {
-  "spacexai/grok-4.1-fast-non-reasoning": [0.2, 0.5],
-  "google/gemini-2.5-flash-lite": [0.1, 0.4],
-  "openai/gpt-5.4-nano": [0.2, 1.25],
-};
-const UNKNOWN_PRICE: [number, number] = [3, 15]; // deliberately pessimistic for unlisted models
-
-export const DEFAULT_MODELS = ["spacexai/grok-4.1-fast-non-reasoning", "google/gemini-2.5-flash-lite"];
+export const DEFAULT_GATEWAY_MODELS = ["spacexai/grok-4.1-fast-non-reasoning", "google/gemini-2.5-flash-lite"];
 
 export function gatewayModels(): string[] {
   const env = process.env.TUTOR_MODELS?.split(",").map((s) => s.trim()).filter(Boolean);
-  return env?.length ? env : DEFAULT_MODELS;
+  return env?.length ? env : DEFAULT_GATEWAY_MODELS;
 }
-
-const price = (model: string) => PRICES[model] ?? UNKNOWN_PRICE;
-export const estimateCost = (model: string, inTok: number, outTok: number) => (inTok * price(model)[0] + outTok * price(model)[1]) / 1e6;
 
 async function resolveToken(): Promise<string | null> {
   if (process.env.AI_GATEWAY_API_KEY) return process.env.AI_GATEWAY_API_KEY;
-  // Only look for OIDC where it can exist (on Vercel, or after `vercel env pull`), so local runs never touch CLI credentials.
   if (!process.env.VERCEL && !process.env.VERCEL_OIDC_TOKEN) return null;
   try {
     const { getVercelOidcToken } = await import("@vercel/oidc");
     return await getVercelOidcToken();
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
+let creditCache: { at: number; balance: number | null } | null = null;
+export function __resetCreditCache() { creditCache = null; }
+
 export class GatewayProvider implements TutorProvider {
-  readonly id = "vercel-ai-gateway";
+  readonly id = "gateway";
   private baseUrl = (process.env.AI_GATEWAY_BASE_URL || "https://ai-gateway.vercel.sh/v1").replace(/\/$/, "");
 
-  async configured() {
-    if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL) return { ok: true as const };
-    return { ok: false as const, reason: "AI Gateway credentials are not available in this environment (no Vercel OIDC token and no AI_GATEWAY_API_KEY)." };
+  configured() { return !!(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL); }
+
+  /** Live credit balance in USD, cached for 60 s. null = couldn't read it. */
+  async balance(): Promise<number | null> {
+    if (creditCache && Date.now() - creditCache.at < 60_000) return creditCache.balance;
+    let balance: number | null = null;
+    const token = await resolveToken();
+    if (token) {
+      try {
+        const res = await fetch(`${this.baseUrl}/credits`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000), cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { balance?: string | number };
+          const n = Number(data.balance);
+          balance = Number.isFinite(n) ? n : null;
+        }
+      } catch { balance = null; }
+    }
+    creditCache = { at: Date.now(), balance };
+    return balance;
   }
 
-  maxCostUsd(inputChars: number, maxOutputTokens: number) {
-    const inTok = Math.ceil(inputChars / 3); // conservative chars→tokens
-    return Math.max(...gatewayModels().map((m) => estimateCost(m, inTok, maxOutputTokens)));
+  async precheck() {
+    const min = Number(process.env.TUTOR_GATEWAY_MIN_BALANCE_USD ?? 1);
+    const b = await this.balance();
+    // If the balance can't be read we still allow the call: without purchased credits the gateway itself refuses at $0.
+    if (b !== null && b < min) throw new ProviderError("budget", `AI Gateway credit is below the $${min} reserve.`);
   }
 
-  async complete(req: CompletionRequest): Promise<CompletionResult> {
+  async complete(req: CompletionRequest) {
     const token = await resolveToken();
     if (!token) throw new ProviderError("not_configured", "No AI Gateway credentials.");
-    let lastError: ProviderError | null = null;
-    for (const model of gatewayModels()) {
-      let res: Response;
-      try {
-        res = await fetch(`${this.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model, messages: req.messages, max_tokens: req.maxOutputTokens, temperature: 0.4, user: req.user, stream: false }),
-          signal: AbortSignal.timeout(req.timeoutMs),
-          cache: "no-store",
-        });
-      } catch (e) {
-        const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-        lastError = new ProviderError(timeout ? "timeout" : "upstream", timeout ? "The tutor took too long to answer." : "Could not reach the AI service.");
-        if (timeout) throw lastError;
-        continue;
-      }
-      if (res.ok) {
-        const data = (await res.json().catch(() => null)) as {
-          model?: string; choices?: { message?: { content?: string } }[];
-          usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
-        } | null;
-        const text = data?.choices?.[0]?.message?.content?.trim();
-        if (!text) { lastError = new ProviderError("upstream", "The AI service returned an empty answer."); continue; }
-        const inTok = Number(data?.usage?.prompt_tokens ?? 0);
-        const outTok = Number(data?.usage?.completion_tokens ?? 0);
-        const reported = Number(data?.usage?.cost);
-        const cost = Number.isFinite(reported) && reported > 0 ? reported : estimateCost(model, inTok || 2000, outTok || req.maxOutputTokens);
-        return { text, model, inputTokens: inTok, outputTokens: outTok, costUsd: cost };
-      }
-      // Never log response bodies wholesale; they could echo request content.
-      if (res.status === 401) throw new ProviderError("auth", "AI Gateway rejected the credentials.");
-      if (res.status === 402) throw new ProviderError("quota", "The AI Gateway free credit for this month is used up.");
-      if (res.status === 403) { lastError = new ProviderError("auth", "This model isn't available to this account (for example, not free-tier eligible)."); continue; }
-      if (res.status === 429) { lastError = new ProviderError("rate_limited", "The AI service is busy right now."); continue; }
-      lastError = new ProviderError("upstream", `The AI service returned an error (${res.status}).`);
-    }
-    throw lastError ?? new ProviderError("upstream", "No model available.");
+    const res = await openAiCompatibleChat({ baseUrl: this.baseUrl, token, models: gatewayModels(), req, label: "AI Gateway" });
+    if (creditCache) creditCache.at = 0; // re-read the balance soon after spending
+    return res;
   }
+
+  recordUse() { /* the gateway's own balance is the source of truth */ }
 }

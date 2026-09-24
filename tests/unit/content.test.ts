@@ -12,7 +12,7 @@ describe("content structure", () => {
   test("has a coherent number of lessons, stages and projects", () => {
     if (!STRICT) return;
     expect(C.lessons.length).toBeGreaterThanOrEqual(18);
-    expect(C.lessons.length).toBeLessThanOrEqual(25);
+    expect(C.lessons.length).toBeLessThanOrEqual(30);
     expect(C.projects.length).toBeGreaterThanOrEqual(5);
     expect(C.projects.length).toBeLessThanOrEqual(7);
     expect(C.diagnostic.length).toBeGreaterThanOrEqual(5);
@@ -80,7 +80,7 @@ describe("content behaviour in real Python (Pyodide)", () => {
     for (const l of C.lessons) {
       for (const [part, block] of [["example", l.example], ["prediction", l.prediction], ["experiment", l.experiment]] as const) {
         if (part === "experiment" && l.experiment.infinite) continue;
-        const r = sb.run(block.code, block.stdin ?? "", block.files ?? {});
+        const r = sb.run(block.code, block.stdin ?? "", block.files ?? {}, block.argv ?? []);
         expect(r.error, `${l.id} ${part}: ${r.error?.traceback}`).toBeNull();
       }
     }
@@ -89,14 +89,14 @@ describe("content behaviour in real Python (Pyodide)", () => {
   test("prediction answers match the real output when the question asks for output", () => {
     for (const l of C.lessons) {
       if (!/print|output/i.test(l.prediction.question) || l.prediction.stdin) continue;
-      const r = sb.run(l.prediction.code, l.prediction.stdin ?? "", l.prediction.files ?? {});
+      const r = sb.run(l.prediction.code, l.prediction.stdin ?? "", l.prediction.files ?? {}, l.prediction.argv ?? []);
       const expected = l.prediction.choices[l.prediction.answer];
       expect(r.output.trim(), `${l.id} prediction`).toBe(expected.trim());
     }
   });
 
-  const gradeAll = (label: string, code: string, item: { tests: { id: string; name: string; code: string }[]; stdin?: string; files?: Record<string, string> }, decisions: Record<string, string> = {}) =>
-    sb.grade(code, item.tests, item.stdin ?? "", item.files ?? {}, decisions);
+  const gradeAll = (label: string, code: string, item: { tests: { id: string; name: string; code: string }[]; stdin?: string; files?: Record<string, string>; argv?: string[] }, decisions: Record<string, string> = {}) =>
+    sb.grade(code, item.tests, item.stdin ?? "", item.files ?? {}, decisions, item.argv ?? []);
 
   test("exercise solutions pass all tests and starters do not", () => {
     for (const l of C.lessons) {

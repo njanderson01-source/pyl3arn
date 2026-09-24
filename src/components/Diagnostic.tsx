@@ -1,21 +1,26 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { api, ApiError } from "@/lib/client/api";
+import { useApp } from "./AppProvider";
+import { recordDiagnostic } from "@/lib/learner/engine";
 
-interface Q { id: string; prompt: string; code?: string; choices: string[] }
+interface Q { id: string; prompt: string; code?: string; choices: string[]; answer: number; explanation: string; lesson: string }
 interface Result { score: number; total: number; recommendedLesson: string; results: { id: string; correct: boolean; answer: number; explanation: string }[] }
 
 export function Diagnostic({ questions, lessonTitles }: { questions: Q[]; lessonTitles: Record<string, string> }) {
+  const { repo, catalog } = useApp();
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [res, setRes] = useState<Result | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true); setErr(null);
-    try { setRes(await api<Result>("/api/diagnostic", { body: { answers } })); window.scrollTo({ top: 0 }); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : "Couldn't submit."); }
-    finally { setBusy(false); }
+  const busy = false;
+  const submit = () => {
+    setErr(null);
+    try {
+      const results = questions.map((q) => ({ id: q.id, correct: answers[q.id] === q.answer, answer: q.answer, explanation: q.explanation, lesson: q.lesson }));
+      const summary = repo.mutate((d) => recordDiagnostic(d, catalog, results));
+      setRes({ ...summary, results });
+      window.scrollTo({ top: 0 });
+    } catch { setErr("Couldn't record your answers."); }
   };
   return (
     <div className="page page-narrow stack">

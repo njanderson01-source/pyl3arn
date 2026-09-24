@@ -1,14 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { onboardFast, setCode, runAndWait } from "./helpers";
-import { getLesson } from "../../content/index";
 
-test("session cookie is httpOnly + SameSite and invisible to scripts", async ({ page, context }) => {
+test("no cookies, no accounts: the app sets no cookies at all", async ({ page, context }) => {
   await onboardFast(page);
-  const cookies = await context.cookies();
-  const s = cookies.find((c) => c.name === "pt_session")!;
-  expect(s.httpOnly).toBe(true);
-  expect(s.sameSite).toBe("Lax");
-  expect(await page.evaluate(() => document.cookie)).not.toContain("pt_session");
+  expect(await context.cookies()).toEqual([]);
+  expect(await page.evaluate(() => document.cookie)).toBe("");
 });
 
 test("worker has no network APIs; Python cannot reach the browser or the internet", async ({ page }) => {
@@ -76,40 +72,17 @@ test("pages send a nonce-based CSP", async ({ request }) => {
   expect(csp).not.toContain("unsafe-eval");
 });
 
-test("API rejects CSRF, cross-origin and unauthenticated requests", async ({ page, playwright, baseURL }) => {
-  await onboardFast(page);
-  const noToken = await page.request.put("/api/settings", { data: { theme: "dark", fontSize: 15, extraKeys: true, reducedMotion: false, tutorEnabled: true, autosave: true } });
-  expect(noToken.status()).toBe(403);
-  expect((await noToken.json()).code).toBe("csrf");
-  const evil = await page.request.post("/api/reset", { data: { confirm: "RESET" }, headers: { Origin: "https://evil.example" } });
-  expect(evil.status()).toBe(403);
-  const anon = await playwright.request.newContext({ baseURL });
-  expect((await anon.get("/api/dashboard")).status()).toBe(401);
-  expect((await anon.get("/api/hints?itemId=first-program-ex")).status()).toBe(401);
-  await anon.dispose();
+test("removed server features are really gone (no dead routes)", async ({ request }) => {
+  for (const path of ["/api/auth/login", "/api/attempts", "/api/hints", "/api/settings", "/api/dashboard", "/login", "/signup"]) {
+    const r = await request.get(path);
+    expect(r.status(), path).toBe(404);
+  }
 });
 
-test("hints, solutions and answer keys are not shipped to the browser", async ({ page }) => {
-  const lesson = getLesson("first-program")!;
-  await onboardFast(page);
-  const res = await page.request.get("/learn/first-program");
-  const html = await res.text();
-  expect(html).toContain(lesson.exercise.title);
-  for (const hint of lesson.exercise.hints) expect(html).not.toContain(hint.slice(0, 40));
-  expect(html).not.toContain(lesson.exercise.solution.explanation.slice(0, 40));
-  for (const q of lesson.masteryCheck) expect(html).not.toContain(q.explanation.slice(0, 40));
-});
-
-test("server enforces hint order and solution gating", async ({ page }) => {
-  await onboardFast(page);
-  const csrf = await page.evaluate(async () => (await (await fetch("/api/me")).json()).csrfToken);
-  const h = { "X-CSRF-Token": csrf };
-  const skip = await page.request.post("/api/hints", { data: { itemId: "first-program-ex", level: 3 }, headers: h });
-  expect(skip.status()).toBe(409);
-  for (const level of [1, 2, 3]) expect((await page.request.post("/api/hints", { data: { itemId: "first-program-ex", level }, headers: h })).ok()).toBe(true);
-  const sol = await page.request.post("/api/hints", { data: { itemId: "first-program-ex", level: 4 }, headers: h });
-  expect(sol.status()).toBe(409);
-  expect((await sol.json()).code).toBe("attempt_first");
-  const bad = await page.request.post("/api/attempts", { data: { itemId: "first-program-ex", code: "", results: [{ id: "made-up", passed: true }] }, headers: h });
-  expect(bad.status()).toBe(400);
+test("security headers are present", async ({ request }) => {
+  const h = (await request.get("/")).headers();
+  expect(h["x-content-type-options"]).toBe("nosniff");
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(h["x-powered-by"]).toBeUndefined();
 });

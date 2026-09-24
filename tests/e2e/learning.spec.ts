@@ -27,7 +27,7 @@ test("exercise: tests grade, hints unlock in order, solution gated, pass recorde
   await expect(page.getByTestId("grade-banner")).toContainText("All tests passed");
 });
 
-test("mastery check is graded on the server and completes the lesson", async ({ page }) => {
+test("mastery check is graded and completes the lesson", async ({ page }) => {
   await onboardFast(page);
   await gotoStep(page, "first-program", "Exercise");
   await setCode(page, lesson.exercise.solution.code);
@@ -42,7 +42,7 @@ test("mastery check is graded on the server and completes the lesson", async ({ 
   await expect(page.getByText(/Check passed!/)).toBeVisible();
   await expect(page.getByText(/Lesson complete!/).first()).toBeVisible();
   await page.goto("/dashboard");
-  await expect(page.getByText("1/25")).toBeVisible();
+  await expect(page.getByTestId("exercise-progress")).toContainText("1 of 30 lessons completed");
 });
 
 test("prediction step reveals the answer and can run the code", async ({ page }) => {

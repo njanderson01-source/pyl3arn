@@ -1,13 +1,17 @@
 import { expect, type Page } from "@playwright/test";
 
-export async function startGuest(page: Page) {
+export const STUB = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 3200) + 99}`;
+export const isRemote = !!process.env.BASE_URL;
+
+/** New learner: landing page → Start → onboarding. (No accounts: everything lives in this browser.) */
+export async function startFresh(page: Page) {
   await page.goto("/");
-  await page.getByTestId("guest").click();
+  await page.getByTestId("start").click();
   await page.waitForURL("**/onboarding");
 }
 
 export async function onboardFast(page: Page) {
-  await startGuest(page);
+  await startFresh(page);
   await page.getByRole("button", { name: "Write my first program" }).click();
   await runAndWait(page);
   await expect(page.getByTestId("output")).toContainText("Hello, world!");
@@ -46,4 +50,9 @@ export async function gotoStep(page: Page, lessonId: string, stepLabel: string) 
   await page.goto(`/learn/${lessonId}`);
   await page.getByRole("button", { name: new RegExp(`^${stepLabel}`) }).click();
   await expect(page.getByTestId("step-title")).toHaveText(stepLabel);
+}
+
+/** Waits until the nav's save indicator says everything is stored. */
+export async function waitSaved(page: Page) {
+  await expect(page.getByTestId("save-state")).toHaveText(/Saved/, { timeout: 15_000 });
 }

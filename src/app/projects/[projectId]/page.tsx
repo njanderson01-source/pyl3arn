@@ -1,15 +1,12 @@
 import { notFound } from "next/navigation";
-import { requirePageUser } from "@/lib/server/page";
-import { getDb } from "@/lib/db";
-import { getPublicProject } from "@/lib/server/public-content";
-import { projectState } from "@/lib/server/learning";
+import { getProject } from "@content/index";
 import { ProjectView } from "@/components/ProjectView";
 
+export async function generateMetadata({ params }: { params: Promise<{ projectId: string }> }) {
+  return { title: getProject((await params).projectId)?.title ?? "Project" };
+}
 export default async function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = await params;
-  const user = await requirePageUser();
-  const project = getPublicProject(projectId);
+  const project = getProject((await params).projectId);
   if (!project) notFound();
-  const state = await projectState(await getDb(), user.id, projectId);
-  return <ProjectView project={project} initial={state} />;
+  return <ProjectView project={project} />;
 }

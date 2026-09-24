@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CodeLab } from "./CodeLab";
-import { api } from "@/lib/client/api";
+import { useApp } from "./AppProvider";
+import { setOnboarded } from "@/lib/learner/engine";
 
 const FIRST = `# Your first Python program. Press Run!
 print("Hello, world!")
@@ -10,11 +12,14 @@ print("Hi,", name)
 `;
 
 export function Onboarding({ firstLessonId }: { firstLessonId: string }) {
+  const router = useRouter();
   const [step, setStep] = useState(0);
   const [ran, setRan] = useState(false);
+  const { repo } = useApp();
   const finish = async (to: string) => {
-    await api("/api/me/onboarded", { body: {} }).catch(() => {});
-    window.location.assign(to);
+    repo.mutate(setOnboarded);
+    await repo.flush();
+    router.push(to);
   };
   return (
     <div className="page page-narrow stack">
@@ -26,6 +31,7 @@ export function Onboarding({ firstLessonId }: { firstLessonId: string }) {
             <li>Each lesson: explanation → example → predict → experiment → exercise → debugging drill → quick check.</li>
             <li>Stuck? Hints unlock one step at a time, and an AI tutor can guide you (it won&apos;t just hand you answers).</li>
             <li>Your mastery of each concept is tracked from what you actually do, and reviews come back at the right time.</li>
+            <li>No account needed. Progress is saved <strong>in this browser on this device</strong>. To continue on another device (say, phone → laptop), use <strong>Settings → Download backup</strong> and restore it there.</li>
           </ul>
           <button className="btn primary" onClick={() => setStep(1)}>Write my first program</button>
         </div>

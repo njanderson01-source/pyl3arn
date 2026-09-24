@@ -5,6 +5,7 @@ const OUT = process.env.SCREENSHOT_DIR ?? "/workspace/pytutor/screenshots";
 
 test("capture Pixel screenshots", async ({ page }, info) => {
   test.skip(info.project.name !== "pixel7" || !process.env.SCREENSHOTS, "screenshots only on demand");
+  test.setTimeout(240_000);
   await onboardFast(page);
   await gotoStep(page, "first-program", "Exercise");
   await setCode(page, '# Introduce myself\nprint("Hello, I am learning Python.")\nprint("My goal: use Python for AI")\n');
@@ -15,7 +16,7 @@ test("capture Pixel screenshots", async ({ page }, info) => {
   await page.getByRole("tab", { name: "Help" }).click();
   await page.getByRole("tab", { name: "AI Tutor" }).click();
   await page.getByRole("button", { name: "Give me a hint" }).click();
-  await expect(page.getByText(/STUB TUTOR/)).toBeVisible();
+  await expect(page.getByTestId("tutor-reply").or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 60_000 });
   await page.locator(".tutor").screenshot({ path: `${OUT}/05-ai-tutor.png` });
   await gotoStep(page, "for-loops", "Learn");
   await page.screenshot({ path: `${OUT}/02-lesson.png` });

@@ -211,7 +211,20 @@ def _register_source(code):
 
 
 # ---------------------------------------------------------------- execution core
-def _execute(code, stdin_text, emit, cap=MAX_OUTPUT_CHARS, echo_input=False):
+_current_argv = []
+
+
+def sandbox_set_argv(argv_json="[]"):
+    """Command-line arguments for the next run (simulated: there is no real shell in the browser)."""
+    global _current_argv
+    try:
+        val = json.loads(argv_json) if argv_json else []
+    except ValueError:
+        val = []
+    _current_argv = [str(a) for a in val][:50] if isinstance(val, list) else []
+
+
+def _execute(code, stdin_text, emit, cap=MAX_OUTPUT_CHARS, echo_input=False, argv=None):
     """Run code once. Returns (namespace, error_dict_or_None, state)."""
     state = {"count": 0, "cap": cap, "truncated": False, "emit": emit}
     out = _CappedStream("stdout", state)
@@ -222,6 +235,8 @@ def _execute(code, stdin_text, emit, cap=MAX_OUTPUT_CHARS, echo_input=False):
     error = None
     old = sys.stdout, sys.stderr, sys.stdin
     old_input = builtins.input
+    old_argv = sys.argv
+    sys.argv = ["main.py"] + list(_current_argv if argv is None else argv)
     sys.stdout, sys.stderr, sys.stdin = out, err, stdin
     builtins.input = _make_input(stdin, echo_input)
     _blocker.active = True
@@ -248,6 +263,7 @@ def _execute(code, stdin_text, emit, cap=MAX_OUTPUT_CHARS, echo_input=False):
     finally:
         _blocker.active = False
         sys.stdout, sys.stderr, sys.stdin = old
+        sys.argv = old_argv
         builtins.input = old_input
     return ns, error, state
 
@@ -324,13 +340,14 @@ class _Harness:
             _blocker.active = False
             sys.stdout = old
 
-    def run_program(self, stdin_text=None, files=None):
-        """Run the learner's whole program again (fresh namespace) and return its output."""
+    def run_program(self, stdin_text=None, files=None, argv=None):
+        """Run the learner's whole program again (fresh namespace) and return its output.
+        `argv` simulates command-line arguments (a list of strings)."""
         if files is not None:
             _reset_environment(files)
         buf = []
         _, error, _ = _execute(self.code, self.stdin if stdin_text is None else stdin_text,
-                               lambda s, t: buf.append(t))
+                               lambda s, t: buf.append(t), argv=argv)
         out = "".join(buf)
         if error:
             raise TestFailure(f"With that input your program stopped with {error['type']}: {error['message']}")

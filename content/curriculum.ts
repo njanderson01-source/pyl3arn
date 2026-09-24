@@ -13,6 +13,7 @@ export const stages: Stage[] = [
 export const concepts: Concept[] = [
   { id: "python-basics", stage: "foundations", title: "Running Python & print", description: "What a program is, running code top to bottom, print(), comments." },
   { id: "reading-errors", stage: "foundations", title: "Reading error messages", description: "Finding the error type, message and line number in a traceback." },
+  { id: "program-flow", stage: "foundations", title: "Statements, expressions & values", description: "Statements vs expressions, evaluating expressions to values, and top-to-bottom program flow." },
   { id: "variables", stage: "foundations", title: "Variables & assignment", description: "Naming values, reassigning, and how names point to values." },
   { id: "data-types", stage: "foundations", title: "Data types", description: "int, float, str, bool and checking/converting types." },
   { id: "strings", stage: "foundations", title: "Strings", description: "Text values, string methods, len, concatenation." },
@@ -35,10 +36,14 @@ export const concepts: Concept[] = [
   { id: "files-paths", stage: "data", title: "Files & paths", description: "Reading/writing text files with with-open and pathlib." },
   { id: "csv", stage: "data", title: "CSV data", description: "Reading and writing CSV with the csv module." },
   { id: "json", stage: "data", title: "JSON data", description: "Parsing and producing JSON; nested data." },
+  { id: "data-validation", stage: "data", title: "Data validation", description: "Checking records for required fields, types, allowed values and ranges; handling missing data honestly." },
   { id: "http-apis", stage: "world", title: "HTTP & APIs", description: "Requests, status codes, JSON responses, query parameters, errors." },
   { id: "automation", stage: "world", title: "Automation", description: "Batch-processing files, generating reports, making scripts reusable." },
+  { id: "command-line", stage: "world", title: "Command-line scripts", description: "sys.argv and argparse: positional arguments, options, flags, defaults and usage errors." },
+  { id: "data-transformation", stage: "world", title: "Data transformation", description: "Extract → transform → write pipelines: cleaning, converting, filtering and aggregating data." },
   { id: "prompt-templates", stage: "ai", title: "Prompt templates", description: "Building prompts from data with templates and few-shot examples." },
   { id: "parsing-ai-output", stage: "ai", title: "Parsing AI output", description: "Extracting and validating structured data from messy model text." },
   { id: "ai-evaluation", stage: "ai", title: "Evaluating AI output", description: "Batching, accuracy, per-label metrics, and comparing outputs." },
+  { id: "ai-datasets", stage: "ai", title: "Prompt/output datasets & comparing outputs", description: "JSONL datasets of prompts and outputs, simple rule-based scoring, and comparing prompt versions." },
   { id: "retry-patterns", stage: "ai", title: "Rate limits & retries", description: "Retrying failed calls with backoff and limits." },
 ];

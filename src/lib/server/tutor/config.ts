@@ -1,27 +1,33 @@
 import "server-only";
 import type { TutorProvider } from "./provider";
 import { GatewayProvider } from "./gateway";
+import { KimiProvider } from "./kimi";
+import { scale } from "../limits";
 
 const num = (v: string | undefined, d: number, min: number, max: number) => {
   const n = Number(v);
   return Number.isFinite(n) && v !== undefined && v !== "" ? Math.min(max, Math.max(min, n)) : d;
 };
 
-/** Server-only limits keeping usage inside the free monthly AI Gateway credit. */
+/** Server-only abuse limits (per instance; see limits.ts for what that means). */
 export function tutorLimits() {
+  const s = scale();
   return {
-    dailyPerUser: num(process.env.TUTOR_DAILY_LIMIT, 30, 0, 500),
-    dailyGlobal: num(process.env.TUTOR_GLOBAL_DAILY_LIMIT, 500, 0, 100000),
-    monthlyBudgetUsd: num(process.env.TUTOR_MONTHLY_BUDGET_USD, 4, 0, 1000),
+    perIpPerMinute: Math.floor(num(process.env.TUTOR_IP_PER_MINUTE, 6, 1, 100) * s),
+    perIpDaily: Math.floor(num(process.env.TUTOR_DAILY_LIMIT, 40, 0, 1000) * (process.env.TUTOR_DAILY_LIMIT ? 1 : s)),
+    globalDaily: Math.floor(num(process.env.TUTOR_GLOBAL_DAILY_LIMIT, 300, 0, 100000) * s),
     maxOutputTokens: num(process.env.TUTOR_MAX_OUTPUT_TOKENS, 600, 64, 2000),
     timeoutMs: num(process.env.TUTOR_TIMEOUT_MS, 30000, 1000, 60000),
   };
 }
 
-/** Provider registry. Add new providers here; the choice is an operator decision, not a learner setting. */
-export function getTutorProvider(): TutorProvider | null {
-  const id = (process.env.TUTOR_PROVIDER || "gateway").toLowerCase();
-  if (id === "none" || id === "off") return null;
-  if (id === "gateway") return new GatewayProvider();
-  return null;
+/**
+ * Provider order (an operator decision, never a learner setting): Vercel AI Gateway free credit first,
+ * then Kimi as a capped fallback. TUTOR_PROVIDERS=gateway,kimi overrides; "none" disables the tutor.
+ */
+export function getTutorProviders(): TutorProvider[] {
+  const ids = (process.env.TUTOR_PROVIDERS || process.env.TUTOR_PROVIDER || "gateway,kimi").toLowerCase().split(",").map((s) => s.trim());
+  if (ids.includes("none") || ids.includes("off")) return [];
+  const all: Record<string, () => TutorProvider> = { gateway: () => new GatewayProvider(), kimi: () => new KimiProvider() };
+  return ids.filter((id) => all[id]).map((id) => all[id]()).filter((p) => p.configured());
 }

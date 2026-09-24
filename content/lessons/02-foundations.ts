@@ -3,7 +3,7 @@ import { md, py, type Lesson } from "../schema";
 export const numbersBooleans: Lesson = {
   id: "numbers-booleans",
   stage: "foundations",
-  order: 4,
+  order: 5,
   title: "Numbers, operators and booleans",
   summary: "Do arithmetic, compare values and combine conditions with and/or/not.",
   minutes: 25,
@@ -221,7 +221,7 @@ print(f"{seconds} seconds = {minutes} min {remaining} s")
 export const inputOutput: Lesson = {
   id: "input-output",
   stage: "foundations",
-  order: 5,
+  order: 6,
   title: "Input and type conversion",
   summary: "Read text with input(), convert it to numbers, and format clear output.",
   minutes: 20,

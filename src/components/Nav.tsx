@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ClientUser } from "./AppProvider";
+import { useApp } from "./AppProvider";
 
 const MAIN = [
   { href: "/dashboard", label: "Home", icon: "⌂" },
@@ -16,9 +16,11 @@ const MORE = [
   { href: "/settings", label: "Settings" },
 ];
 
-export function Nav({ user }: { user: ClientUser }) {
+export function Nav() {
   const path = usePathname();
+  const { status } = useApp();
   const active = (h: string) => path === h || path.startsWith(h + "/");
+  const warn = !!status.error || status.backend === "memory";
   return (
     <>
       <header className="topbar">
@@ -27,8 +29,10 @@ export function Nav({ user }: { user: ClientUser }) {
           {[...MAIN, ...MORE].map((l) => <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>{l.label}</Link>)}
         </nav>
         <div className="topbar-right">
-          {user.isGuest && <Link href="/settings#account" className="btn small primary">Save progress</Link>}
-          <Link href="/settings" className="avatar" aria-label="Settings and account">{user.displayName.slice(0, 1).toUpperCase()}</Link>
+          <span className="save-dot small muted" aria-live="polite" data-testid="save-state">
+            {status.error ? <span className="error-text">Not saved</span> : status.saving || status.dirty ? "Saving…" : status.lastSavedAt ? "Saved" : ""}
+          </span>
+          <Link href="/settings" className={`avatar ${warn ? "avatar-warn" : ""}`} aria-label={warn ? "Settings (storage problem)" : "Settings and backups"}>⚙</Link>
         </div>
       </header>
       <nav className="bottomnav" aria-label="Main">

@@ -1,30 +1,18 @@
 "use client";
-import { useState } from "react";
-import { api, ApiError } from "@/lib/client/api";
+import { useEffect, useRef, useState } from "react";
 import { useApp, type ClientSettings } from "./AppProvider";
+import { backupFileName, BackupError, parseBackup, type BackupSummary } from "@/lib/learner/backup";
+import { requestPersistence, storageEstimate } from "@/lib/learner/storage";
+import { resetProgress } from "@/lib/learner/engine";
+import type { LearnerState } from "@/lib/learner/types";
+import { relTime } from "./ui";
 
-function useAction() {
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<string | void>) => {
-    setBusy(true); setMsg(null);
-    try { const t = await fn(); if (t) setMsg({ ok: true, text: t }); }
-    catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : "Something went wrong." }); }
-    finally { setBusy(false); }
-  };
-  return { msg, busy, run };
-}
-const Msg = ({ m }: { m: { ok: boolean; text: string } | null }) => m ? <p className={m.ok ? "small" : "error-text"} role={m.ok ? "status" : "alert"}>{m.text}</p> : null;
+type Msg = { ok: boolean; text: string } | null;
+const Note = ({ m }: { m: Msg }) => m ? <p className={m.ok ? "small" : "error-text"} role={m.ok ? "status" : "alert"}>{m.text}</p> : null;
 
 export function SettingsView() {
-  const { user, settings, setSettings } = useApp();
-  const pref = useAction();
-  const update = (patch: Partial<ClientSettings>) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    void pref.run(async () => { await api("/api/settings", { method: "PUT", body: next }); return "Saved"; });
-  };
-  if (!user) return null;
+  const { settings, setSettings } = useApp();
+  const update = (patch: Partial<ClientSettings>) => setSettings(patch);
   return (
     <div className="page page-narrow stack">
       <h1>Settings</h1>
@@ -37,7 +25,7 @@ export function SettingsView() {
         <label className="field"><span>Code font size: {settings.fontSize}px</span>
           <input type="range" min={12} max={24} value={settings.fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })} style={{ width: "100%" }} aria-label="Code font size" /></label>
         {([
-          ["extraKeys", "Show coding keys above the phone keyboard"],
+          ["extraKeys", "Show coding keys (tab, brackets, quotes) under the editor on touch screens"],
           ["autosave", "Autosave my code"],
           ["tutorEnabled", "Show the AI Tutor"],
           ["reducedMotion", "Reduce motion"],
@@ -47,89 +35,125 @@ export function SettingsView() {
             <span>{label}</span>
           </label>
         ))}
-        <Msg m={pref.msg} />
-        <p className="small muted">The AI Tutor is free to use with a daily message limit. There&apos;s nothing to configure: no API keys, no model choice, no subscription.</p>
+        <p className="small muted">Preferences save automatically. The AI Tutor is free to use with a daily message limit; there&apos;s nothing to configure (no API keys, no model choice, no subscription).</p>
       </section>
-      <Account />
-      <DangerZone />
+      <StorageAndBackup />
+      <ResetZone />
+      <InstallTip />
     </div>
   );
 }
 
-function Account() {
-  const { user } = useApp();
-  const a = useAction();
-  if (!user) return null;
-  if (user.isGuest) {
-    return (
-      <section className="card" id="account">
-        <h2>Save your progress</h2>
-        <p className="muted small">You&apos;re using a guest account. Add a username and password to keep your progress and sign in on other devices. Everything you&apos;ve done so far is kept.</p>
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          void a.run(async () => {
-            if (f.get("password") !== f.get("confirm")) throw new ApiError(400, "mismatch", "The passwords don't match.");
-            await api("/api/auth/claim", { body: { username: f.get("username"), email: f.get("email") || "", password: f.get("password") } });
-            window.location.reload();
-          });
-        }}>
-          <label className="field"><span>Username</span><input name="username" type="text" required autoComplete="username" autoCapitalize="off" pattern="[A-Za-z0-9_]{3,32}" /></label>
-          <label className="field"><span>Email (optional)</span><input name="email" type="email" autoComplete="email" /></label>
-          <label className="field"><span>Password</span><input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
-          <label className="field"><span>Confirm password</span><input name="confirm" type="password" required minLength={8} autoComplete="new-password" /></label>
-          <button className="btn primary" disabled={a.busy}>Save my progress</button>
-          <Msg m={a.msg} />
-        </form>
-      </section>
-    );
-  }
+function StorageAndBackup() {
+  const { status, repo, state } = useApp();
+  const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, setPending] = useState<{ state: LearnerState; summary: BackupSummary; exportedAt: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { void storageEstimate().then(setEstimate); }, [state]);
+
+  const download = async () => {
+    setMsg(null);
+    try {
+      const backup = await repo.exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 1)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = backupFileName(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setMsg({ ok: true, text: "Backup downloaded. Keep the file somewhere safe (e.g. Google Drive)." });
+    } catch (e) { setMsg({ ok: false, text: `Couldn't create the backup: ${e instanceof Error ? e.message : "unknown error"}` }); }
+  };
+
+  const pick = async (file: File | undefined) => {
+    setMsg(null); setPending(null);
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = await parseBackup(text);
+      setPending({ ...parsed, name: file.name });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof BackupError ? e.message : "That file couldn't be read." });
+    } finally { if (fileRef.current) fileRef.current.value = ""; }
+  };
+
+  const confirmRestore = async () => {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await repo.replaceAll(pending.state);
+      setMsg({ ok: true, text: "Backup restored. Your progress now matches the backup." });
+      setPending(null);
+    } catch (e) {
+      setMsg({ ok: false, text: `Restore failed and nothing was changed: ${e instanceof Error ? e.message : "unknown error"}` });
+    } finally { setBusy(false); }
+  };
+
+  const backendLabel = status.backend === "indexeddb" ? "IndexedDB (this browser)" : status.backend === "localstorage" ? "Basic browser storage (localStorage)" : "Temporary memory only (not saved)";
   return (
-    <section className="card" id="account">
-      <h2>Account</h2>
-      <p className="small">Signed in as <strong>{user.username}</strong>{user.email ? ` (${user.email})` : ""}</p>
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        const form = e.currentTarget;
-        const f = new FormData(form);
-        void a.run(async () => { await api("/api/auth/password", { body: { current: f.get("current"), next: f.get("next") } }); form.reset(); return "Password changed. Other devices were signed out."; });
-      }}>
-        <h3>Change password</h3>
-        <label className="field"><span>Current password</span><input name="current" type="password" required autoComplete="current-password" /></label>
-        <label className="field"><span>New password</span><input name="next" type="password" required minLength={8} autoComplete="new-password" /></label>
-        <button className="btn" disabled={a.busy}>Change password</button>
-      </form>
-      <Msg m={a.msg} />
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn" data-testid="logout" onClick={() => a.run(async () => { await api("/api/auth/logout", { body: {} }); window.location.assign("/"); })}>Log out</button>
-        <button className="btn ghost" onClick={() => a.run(async () => { await api("/api/auth/logout-all", { body: {} }); window.location.assign("/login"); })}>Log out everywhere</button>
+    <section className="card" id="backup" aria-labelledby="storage-h">
+      <h2 id="storage-h">Your data &amp; backups</h2>
+      <p className="small">There are no accounts. Your progress, code and settings are stored <strong>only in this browser on this device</strong>. Your phone and laptop keep separate progress; to move it, download a backup on one and restore it on the other.</p>
+      <div className="kv" data-testid="storage-info">
+        <span className="muted">Stored in</span><span data-testid="storage-backend">{backendLabel}</span>
+        <span className="muted">Protected from clean-up</span>
+        <span data-testid="storage-persistent">{status.persistent === true ? "Yes (persistent storage granted)" : status.persistent === false ? "No — the browser may clear it if space runs low" : "Unknown (browser doesn't say)"}</span>
+        <span className="muted">Last saved</span><span>{status.error ? <span className="error-text">Not saved: {status.error.message}</span> : status.lastSavedAt ? relTime(status.lastSavedAt) : "Nothing to save yet"}</span>
+        {estimate && <><span className="muted">Space used</span><span>{(estimate.usage / 1024 / 1024).toFixed(1)} MB</span></>}
       </div>
+      {status.persistent !== true && status.backend !== "memory" && (
+        <p><button className="btn small ghost" onClick={async () => { const p = await requestPersistence(); setMsg({ ok: !!p, text: p ? "Persistent storage granted." : "The browser didn't grant persistent storage. Installing the app to your home screen or bookmarking it often helps. Keep backups either way." }); }}>Ask the browser to keep my data</button></p>
+      )}
+      <h3>Backup</h3>
+      <div className="backup-actions">
+        <button className="btn primary" onClick={download} data-testid="backup-download">Download backup</button>
+        <label className="btn">
+          Restore from backup…
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} data-testid="backup-file" />
+        </label>
+      </div>
+      {pending && (
+        <div className="confirm card" role="alertdialog" aria-labelledby="restore-h" data-testid="restore-confirm">
+          <h4 id="restore-h">Replace your current progress?</h4>
+          <p className="small">Backup <strong>{pending.name}</strong>{pending.exportedAt ? ` from ${new Date(pending.exportedAt).toLocaleString()}` : ""}: {pending.summary.lessonsCompleted} lessons completed, {pending.summary.lessonsStarted} started, {pending.summary.attempts} attempts, {pending.summary.projects} projects, {pending.summary.codeFiles} saved code files.</p>
+          <p className="small">Everything currently in this browser will be replaced. Tip: download a backup of the current data first.</p>
+          <div className="row">
+            <button className="btn danger" disabled={busy} onClick={confirmRestore} data-testid="restore-yes">{busy ? "Restoring…" : "Replace with backup"}</button>
+            <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <Note m={msg} />
     </section>
   );
 }
 
-function DangerZone() {
-  const { user } = useApp();
-  const r = useAction();
-  const d = useAction();
-  const [confirmReset, setConfirmReset] = useState("");
-  const [confirmDel, setConfirmDel] = useState("");
-  const [pw, setPw] = useState("");
-  if (!user) return null;
+function ResetZone() {
+  const { repo } = useApp();
+  const [confirm, setConfirm] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
   return (
     <section className="card">
-      <h2>Reset or delete</h2>
-      <h3>Reset progress</h3>
-      <p className="small muted">Deletes lesson progress, attempts, mastery, reviews, saved code and tutor history. Your account and settings stay.</p>
-      <label className="field"><span>Type RESET to confirm</span><input type="text" value={confirmReset} onChange={(e) => setConfirmReset(e.target.value)} autoCapitalize="characters" data-testid="reset-confirm" /></label>
-      <button className="btn danger" disabled={confirmReset !== "RESET" || r.busy} data-testid="reset" onClick={() => r.run(async () => { await api("/api/reset", { body: { confirm: "RESET" } }); setConfirmReset(""); return "Progress reset."; })}>Reset my progress</button>
-      <Msg m={r.msg} />
-      <h3 style={{ marginTop: 16 }}>Delete account</h3>
-      <p className="small muted">Permanently deletes your account and all data.</p>
-      <label className="field"><span>Type DELETE to confirm</span><input type="text" value={confirmDel} onChange={(e) => setConfirmDel(e.target.value)} autoCapitalize="characters" /></label>
-      {!user.isGuest && <label className="field"><span>Password</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>}
-      <button className="btn danger" disabled={confirmDel !== "DELETE" || d.busy} onClick={() => d.run(async () => { await api("/api/account/delete", { body: { confirm: "DELETE", password: pw } }); window.location.assign("/"); })}>Delete my account</button>
-      <Msg m={d.msg} />
+      <h2>Reset progress</h2>
+      <p className="small muted">Deletes lesson progress, attempts, mastery, reviews, saved code, projects and tutor chats in this browser. Settings stay. This can&apos;t be undone (unless you have a backup).</p>
+      <label className="field"><span>Type RESET to confirm</span><input type="text" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoCapitalize="characters" autoComplete="off" data-testid="reset-confirm" /></label>
+      <button className="btn danger" disabled={confirm !== "RESET"} data-testid="reset" onClick={async () => {
+        repo.mutate(resetProgress);
+        const ok = await repo.flush();
+        setConfirm("");
+        setMsg(ok ? { ok: true, text: "Progress reset." } : { ok: false, text: "Progress was reset on screen but couldn't be saved. See the warning above." });
+      }}>Reset my progress</button>
+      <Note m={msg} />
+    </section>
+  );
+}
+
+function InstallTip() {
+  return (
+    <section className="card">
+      <h2>Add to your home screen</h2>
+      <p className="small muted">On Android Chrome: open the ⋮ menu and choose <strong>Add to Home screen</strong> (or <strong>Install app</strong>). On a Windows laptop in Chrome or Edge: use the install icon in the address bar. The app then opens full-screen like a normal app, and the browser is more likely to keep your data.</p>
     </section>
   );
 }

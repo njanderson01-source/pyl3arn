@@ -631,4 +631,101 @@ def backoff_schedule(attempts, base=1.0, cap=10.0):
 def backoff_schedule(attempts, base=1.0, cap=10.0):
     return [min(base * 2 ** i, cap) for i in range(attempts - 1)]
 `, explanation: "Exponential growth with a cap keeps waits reasonable." } }),
+  // v2 additions: one targeted review item per new concept (SPEC-v2-changes.md line 5)
+  r({ id: "rv-program-flow", concept: "program-flow", title: "Rectangle report",
+    instructions: md`A rectangle is 3 by 4. Print exactly \`Area: 12\` then \`Perimeter: 14\`, letting Python calculate both numbers with expressions (don't type 12 or 14).`,
+    starter: py`# two print statements with expressions
+`,
+    tests: [
+      { id: "out", name: "Prints the two lines", code: py`check_equal(output_lines(), ["Area: 12", "Perimeter: 14"])` },
+      { id: "expr", name: "Numbers come from expressions", code: py`check("12" not in source and "14" not in source, "Let Python calculate 12 and 14 from 3 and 4.")` },
+    ],
+    hints: ["Area is width times height; perimeter is 2 times (width + height).", "Brackets make the addition happen before the multiplication.", "print(\"Area:\", 3 * 4) and print(\"Perimeter:\", 2 * (3 + 4))"],
+    solution: { code: py`
+print("Area:", 3 * 4)
+print("Perimeter:", 2 * (3 + 4))
+`, explanation: "Each expression is evaluated to a value before print shows it; brackets control the order of operations." } }),
+
+  r({ id: "rv-data-validation", concept: "data-validation", title: "Check an age field",
+    instructions: md`Write \`check_age(value)\` that returns \`"ok"\` for an int (not a bool) from 0 to 130, \`"not a number"\` for anything that isn't an int (including bools, floats and strings), and \`"out of range"\` for other ints.`,
+    starter: py`
+def check_age(value):
+    pass
+`,
+    tests: [
+      { id: "ok", name: "Valid ages", code: py`check_equal([call("check_age", v) for v in (0, 36, 130)], ["ok", "ok", "ok"])` },
+      { id: "range", name: "Out of range", code: py`check_equal([call("check_age", v) for v in (-1, 131)], ["out of range", "out of range"])` },
+      { id: "type", name: "Wrong types (including True)", code: py`check_equal([call("check_age", v) for v in ("36", 36.0, True, None)], ["not a number"] * 4)` },
+    ],
+    hints: ["Check the type first, then the range.", "isinstance(True, int) is True, so exclude bools explicitly.", "if isinstance(value, bool) or not isinstance(value, int): return \"not a number\""],
+    solution: { code: py`
+def check_age(value):
+    if isinstance(value, bool) or not isinstance(value, int):
+        return "not a number"
+    if not 0 <= value <= 130:
+        return "out of range"
+    return "ok"
+`, explanation: "Type check first (excluding bools), then range check, so every value gets exactly one clear answer." } }),
+
+  r({ id: "rv-command-line", concept: "command-line", title: "Reverse the arguments",
+    instructions: md`Write a script that prints \`N args: ...\` with the number of command-line arguments and the arguments in reverse order, separated by spaces. \`a b c\` → \`3 args: c b a\`; no arguments → \`0 args:\`.`,
+    starter: py`
+import sys
+`,
+    argv: ["a", "b", "c"],
+    tests: [
+      { id: "three", name: "a b c → 3 args: c b a", code: py`check_equal(output_lines(run_program(argv=["a", "b", "c"])), ["3 args: c b a"])` },
+      { id: "none", name: "No arguments → 0 args:", code: py`check_equal(output_lines(run_program(argv=[])), ["0 args:"])` },
+    ],
+    hints: ["The real arguments are sys.argv without its first item.", "sys.argv[1:] slices off the script name; [::-1] reverses a list.", "args = sys.argv[1:]; print(f\"{len(args)} args: {' '.join(args[::-1])}\")"],
+    solution: { code: py`
+import sys
+
+args = sys.argv[1:]
+print(f"{len(args)} args: {' '.join(args[::-1])}")
+`, explanation: "sys.argv[0] is the script name, so the arguments are sys.argv[1:]; slicing with [::-1] reverses them." } }),
+
+  r({ id: "rv-data-transformation", concept: "data-transformation", title: "Rename and convert",
+    instructions: md`Write \`tidy(rows)\` that turns rows like \`{"Name": " ada ", "Age": "36"}\` into \`{"name": "ada", "age": 36}\` (name stripped and lower-cased, age as an int). Skip rows whose age isn't a whole number.`,
+    starter: py`
+def tidy(rows):
+    pass
+`,
+    tests: [
+      { id: "basic", name: "Renames, cleans and converts", code: py`check_equal(call("tidy", [{"Name": " Ada ", "Age": "36"}, {"Name": "ALAN", "Age": "41"}]), [{"name": "ada", "age": 36}, {"name": "alan", "age": 41}])` },
+      { id: "skip", name: "Skips rows with a bad age", code: py`check_equal(call("tidy", [{"Name": "x", "Age": "n/a"}, {"Name": "y", "Age": " 7 "}]), [{"name": "y", "age": 7}])` },
+    ],
+    hints: ["Build a new list of new dicts; don't modify the input rows.", "int(\" 7 \") works (spaces are allowed) but int(\"n/a\") raises ValueError.", "try: age = int(row[\"Age\"]) except ValueError: continue"],
+    solution: { code: py`
+def tidy(rows):
+    out = []
+    for row in rows:
+        try:
+            age = int(row["Age"])
+        except ValueError:
+            continue
+        out.append({"name": row["Name"].strip().lower(), "age": age})
+    return out
+`, explanation: "Each row is converted explicitly; rows that can't be converted are skipped deliberately rather than crashing or becoming zeros." } }),
+
+  r({ id: "rv-ai-datasets", concept: "ai-datasets", title: "Win rate with ties",
+    instructions: md`\`results\` is a list of row winners like \`["A", "B", "tie"]\`. Write \`win_rate(results, version)\` returning the fraction of rows won by \`version\`, counting a tie as half a win. Return \`0.0\` for an empty list.`,
+    starter: py`
+def win_rate(results, version):
+    pass
+`,
+    tests: [
+      { id: "basic", name: "['A','B','A','tie'] → A 0.625, B 0.375", code: py`
+check_close(call("win_rate", ["A", "B", "A", "tie"], "A"), 0.625)
+check_close(call("win_rate", ["A", "B", "A", "tie"], "B"), 0.375)
+` },
+      { id: "empty", name: "Empty → 0.0", code: py`check_equal(call("win_rate", [], "A"), 0.0)` },
+    ],
+    hints: ["Count wins and ties, then divide by the number of rows.", "results.count(version) and results.count(\"tie\") do the counting.", "return (results.count(version) + 0.5 * results.count(\"tie\")) / len(results) if results else 0.0"],
+    solution: { code: py`
+def win_rate(results, version):
+    if not results:
+        return 0.0
+    return (results.count(version) + 0.5 * results.count("tie")) / len(results)
+`, explanation: "Ties are shared evenly, and the empty case is handled before dividing." } }),
 ];

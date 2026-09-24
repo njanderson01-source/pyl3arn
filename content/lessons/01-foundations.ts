@@ -189,7 +189,7 @@ print("Topics: variables, loops, functions")
 export const variablesTypes: Lesson = {
   id: "variables-types",
   stage: "foundations",
-  order: 2,
+  order: 3,
   title: "Variables and data types",
   summary: "Store values in named variables and meet int, float, str and bool.",
   minutes: 20,
@@ -409,7 +409,7 @@ print(greeting, user_name)
 export const strings: Lesson = {
   id: "strings",
   stage: "foundations",
-  order: 3,
+  order: 4,
   title: "Working with text (strings)",
   summary: "Clean and combine text with string methods and f-strings. Text is most of what AI tools handle.",
   minutes: 25,

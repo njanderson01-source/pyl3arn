@@ -1,159 +1,148 @@
 # Python for AI Tutor
 
-A web app that teaches Python from zero to "I can build small Python tools for AI work". Learners
-run **real Python** (CPython compiled to WebAssembly with Pyodide) in their browser. Progress, mastery,
-code, projects and review are saved **on the server**. The app is built mobile-first, for an Android
-phone, and also works on tablet and desktop.
+A personal web app that teaches Python from zero to "I can build small Python tools for AI work". You
+run **real Python** (CPython compiled to WebAssembly with Pyodide) in the browser. It's built mobile-first for
+an Android phone (tested at Galaxy S25 FE and Pixel 7 sizes) and also works on a 1280×720 touch laptop.
 
 Learning loop: **learn → predict → run → inspect → modify → break → debug → explain → apply → build**.
 
+**There are no accounts and no server database.** It's a single-learner app. All progress lives in your
+browser (see [Your data](#your-data-local-first)). The only server-side feature is the stateless AI tutor endpoint.
+
 ## Quick start (local)
 
-Requirements: Node **22.5+** (the app uses the built-in `node:sqlite`, so there are no native builds).
+Requirements: Node **22.5+**.
 
 ```bash
 npm install            # postinstall copies Pyodide into public/pyodide/<version>
-npm run dev            # http://localhost:3000  (SQLite at ./data/pytutor.db, created and migrated automatically)
-# production mode:
-npm run build && npm start
+npm run dev            # http://localhost:3000
+npm run build && npm start   # production mode
 ```
 
-Nothing else is required. The AI tutor shows an honest "unavailable" state until it has AI Gateway
-credentials (see [AI Tutor](#ai-tutor)). Every other feature works offline from a local database.
+Nothing else is needed. Without AI credentials the tutor shows an honest "unavailable" state, and everything
+else still works.
 
 ## Tests
 
 ```bash
 npm run typecheck
-npm test                         # Vitest: unit + integration (API routes against a fresh SQLite DB, Postgres via PGlite)
-CONTENT_STRICT=1 npm run test:content   # runs every lesson/project solution AND starter through real Pyodide
-npx playwright install chrome    # once (the config uses channel "chrome")
-npm run build && npm run test:e2e       # Playwright on desktop Chrome + Pixel 7 emulation
-SCREENSHOTS=1 npx playwright test tests/e2e/screenshots.spec.ts --project=pixel7   # writes ../screenshots/*.png
+npm test                                  # Vitest: learner engine, repository, backups, tutor route, content, build-secret scan
+CONTENT_STRICT=1 npm run test:content     # runs every lesson/review/drill/project solution AND starter through real Pyodide
+npx playwright install chrome             # once (the config uses channel "chrome")
+npm run build && npm run test:e2e         # Playwright: desktop, Pixel 7, Galaxy S25 FE (412×915) and Yoga C930 (1280×720 touch)
+BASE_URL=https://<deployment> npx playwright test tests/e2e/live.spec.ts   # checks against a deployed site
 ```
 
-Playwright starts `next start` on port 3200 with a throw-away SQLite DB and a local **stub**
-OpenAI-compatible tutor server (`tests/e2e/tutor-stub.mjs`). E2E tests never call a real model.
+Locally, Playwright starts `next start` plus a **stub** server (`tests/e2e/tutor-stub.mjs`) that stands in for
+the AI Gateway (chat and `/v1/credits`) and for Kimi. Local e2e tests never call a real model.
 
 ## Architecture
 
 ```
-content/                  Curriculum as data (TypeScript): stages, 30 concepts, 25 lessons, 7 projects,
-                          review items, drills, diagnostic. Editing it needs no UI changes. schema.ts defines the shape.
-src/app/                  Next.js App Router pages + API route handlers (src/app/api/*)
-src/components/           UI (CodeLab, CodeEditor, LessonView, ProjectView, TutorPanel, ...). Hand-written CSS in globals.css
-src/lib/runner/           Browser-side runner client (spawns/terminates the Pyodide worker)
-public/runner-worker.js   Web Worker that runs learner Python. public/py/*.py = test harness
-src/lib/server/           Server-only logic
-  auth/                   scrypt password hashing, DB-backed sessions, CSRF tokens
-  http.ts                 route() wrapper: origin/CSRF checks, zod validation, rate limits, generic errors
-  learning.ts             attempts, hints gating, mastery checks, review queue, projects, dashboard
-  mastery.ts              pure mastery model (levels 0–5, review intervals)
-  public-content.ts       strips solutions/hints/answer keys before content reaches the browser
-  tutor/                  provider interface, Vercel AI Gateway provider, limits, context builder
-src/lib/db/               Db interface + SQLite (node:sqlite) and Postgres (pg) drivers, versioned migrations
-src/proxy.ts              Per-request CSP nonces (page CSP + a much stricter CSP for the runner worker)
+content/                   Curriculum as data: 7 stages, 35 concepts, 30 lessons, 7 projects, review items, drills, diagnostic
+src/lib/learner/           Everything about the learner, running in the browser:
+  types.ts                 versioned, zod-validated LearnerState + migrations
+  engine.ts                pure functions: attempts, hint gating, mastery, review scheduling, projects, dashboard
+  mastery.ts               mastery model (levels 0–5, review intervals)
+  storage.ts               IndexedDB → localStorage → memory backends, with failure classification
+  repository.ts            the only reader/writer: load/migrate, debounced atomic saves, retry, cross-tab sync
+  backup.ts                versioned JSON backups with sha256 integrity check
+src/components/            UI (CodeLab, LessonView, ProjectView, TutorPanel, SettingsView, …), hand-written CSS
+src/lib/runner/ + public/runner-worker.js + public/py/   Pyodide worker, grading harness, practice modules
+src/lib/server/            Server-only: tutor providers, limits, request validation
+src/app/api/tutor          Stateless tutor endpoint (GET status, POST ask)
+src/app/api/health         Liveness (booleans only)
+src/app/manifest.ts        Web app manifest (installable, icons in public/icons)
+src/proxy.ts               Per-request CSP nonces (page CSP + a much stricter CSP for the Python worker)
 ```
 
-### Learner model and mastery
-Mastery is tracked **per concept**: Not introduced → Introduced → Practiced → Developing → Proficient
-→ Mastered. It is computed from demonstrated performance: exercises passed without the solution,
-hints used, first-try passes, mastery-check results, project milestones and recent mistakes. Finishing a
-lesson is **not** the same as mastering it. Revealing a solution caps credit and schedules a review. A
-repeated error type (3 or more) creates a targeted review item with **new** examples. Reviews come back
-after 1/3/7/14 days.
+## Your data (local-first)
 
-## Safe execution (read this)
+- Progress, code, attempts, mastery, reviews, projects, settings and tutor chats are stored in **IndexedDB**
+  in this browser. If IndexedDB is blocked it falls back to localStorage. If both are blocked (some private modes)
+  it keeps the data in memory and shows a clear warning that closing the tab will lose it.
+- The app calls `navigator.storage.persist()` so the browser won't evict the data under storage pressure.
+  Settings shows whether persistence was granted. Installing the app to the home screen makes a grant more likely.
+- Saves are debounced, serialized and verified. If a save fails (storage full, blocked), a banner explains it
+  and **Retry** writes again. Nothing is lost from the open tab in the meantime. When a tab closes right after
+  a change, a synchronous journal copy makes sure that change isn't lost.
+- If saved data can't be read (damaged or from an unknown version), it's set aside rather than overwritten,
+  and the app tells you.
+- **Devices don't share progress.** Phone and laptop each keep their own. To move progress, go to
+  **Settings → Download backup** on one device and **Restore from backup** on the other. Backups are versioned JSON
+  with a checksum. Restore validates the whole file, shows what it contains, asks for confirmation, and replaces
+  everything atomically (if the write fails, nothing changes). Clearing site data or uninstalling the browser deletes
+  progress, so keep a recent backup (e.g. in Google Drive).
+- **Honest trust note:** all curriculum content ships to the browser now: lesson text, hidden tests, hints,
+  solutions and mastery-check answers. Hint/solution gating is enforced by the UI only, and grading runs on your
+  device, so "cheating" is technically possible. For a personal learning tool that's the right trade-off: no
+  accounts, no database, no server cost, and it works offline once loaded.
 
-Learner code is untrusted. It **never runs on the server**. It runs in a dedicated Web Worker in the
-learner's own browser:
+## Safe execution
 
-- **Process isolation / cleanup:** each run happens in a worker. **Stop** or a timeout (10 s run,
-  20 s grading) calls `worker.terminate()` and starts a fresh worker. Infinite loops cannot freeze the page.
-- **Network:** once Pyodide and the harness have loaded, the worker deletes `fetch`, `XMLHttpRequest`,
-  `WebSocket`, `EventSource`, `importScripts`, nested `Worker`, `indexedDB`, `caches` and similar APIs from
-  its global scope and prototypes. On top of that, the worker is served with its own CSP:
-  `default-src 'none'; script-src <origin>/pyodide/ 'wasm-unsafe-eval'; connect-src <origin>/pyodide/ <origin>/py/`.
-  Learner code cannot reach the app's API, other sites, or the learner's cookies (harness fetches use
-  `credentials: "omit"`). This is verified by e2e security tests.
-- **Filesystem:** Python only sees Pyodide's in-memory virtual filesystem. It is reset along with the worker.
-- **Secrets:** the browser holds no secrets. The AI Gateway credential and the DB URL exist only on the
-  server, and a build test scans `.next/static` to make sure no credential or answer key is shipped.
-- **Page CSP:** nonce + `'strict-dynamic'`, `connect-src 'self'`, `worker-src 'self'`, `frame-ancestors 'none'`,
-  with no `'unsafe-eval'`.
+Learner code **never runs on the server**. It runs in a dedicated Web Worker in the browser:
 
-**Residual risks (honest):**
-1. **Grading happens on the client.** Tests run in the learner's browser, so a determined learner could fake
-   "passed" results for their *own* progress. The server checks test ids, milestone order and required
-   decisions, and it never sends solutions, hints or mastery-check answers before they are earned. But
-   hidden test code *is* sent to the browser. This is a self-paced learning tool with no grades at stake,
-   so this trade-off keeps untrusted code off the server entirely.
-2. A malicious program can still use a lot of CPU or memory **in the learner's own tab** until the timeout
-   terminates it.
-3. Pyodide/WASM or browser sandbox escapes are outside the app's control. Keep Pyodide updated
-   (the version is pinned in `package.json`; the worker URL is versioned).
-
-## Security summary
-- Passwords: scrypt (N=32768), NFKC-normalised, with constant-time comparison and a dummy hash for unknown users.
-- Sessions: random tokens stored as sha256. Cookie `pt_session` is httpOnly, SameSite=Lax, and Secure in production. 30-day sliding expiry. "Log out everywhere" is supported.
-- CSRF: every mutating request needs a same-origin `Origin`/`Sec-Fetch-Site`, a JSON content type and the per-session `X-CSRF-Token`.
-- Rate limits (DB-backed) on auth, attempts, hints, code saves, events and the tutor.
-- Every request body is validated with zod. Errors return generic 500s (details go only to server logs).
-- Security never depends on AI instructions. The tutor gets the solution in its context **only** after the
-  learner has unlocked it, and replies that look like full solutions are filtered on the server.
+- **Stop** or a timeout (10 s run, 20 s grading) terminates the worker and starts a fresh one.
+- After loading, the worker deletes `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`,
+  `indexedDB`, `caches` and similar APIs. It's also served with its own CSP
+  (`default-src 'none'; connect-src <origin>/pyodide/ <origin>/py/`), so Python code can't reach the tutor API,
+  other sites, or your stored progress. The e2e security tests verify this.
+- The Python filesystem is in-memory and is reset for every run. Command-line arguments (`sys.argv`) come from
+  the **Arguments** box, because there's no real shell.
+- The page CSP uses nonces and `'strict-dynamic'`, with no `unsafe-eval` and `frame-ancestors 'none'`. The app sets no cookies.
+- Residual risks: heavy CPU/memory use in your own tab until the timeout, and browser/WASM sandbox bugs
+  outside the app's control (Pyodide is pinned; the worker URL is versioned).
 
 ## AI Tutor
 
-**The learner pays $0**: no API key, no model picker, no subscription. The model and provider are an
-operator-side implementation detail. The learner sees neither in the UI.
+You never pick a model or enter a key. The provider is an operator decision, made on the server.
 
-- **Provider:** [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) through its OpenAI-compatible endpoint
-  (`https://ai-gateway.vercel.sh/v1/chat/completions`). On Vercel deployments it authenticates **automatically
-  via OIDC** (`VERCEL_OIDC_TOKEN`), so no key exists anywhere. `AI_GATEWAY_API_KEY` is an optional server-side
-  fallback for local development only.
-- **Why this provider:** every Vercel team gets **$5/month of free AI Gateway credit**. Buying credits
-  and auto top-up are opt-in and stay **off**, so it cannot silently start charging.
-- **Model:** `spacexai/grok-4.1-fast-non-reasoning` (primary), then `google/gemini-2.5-flash-lite` (fallback).
-  Both were confirmed on the gateway's live model list (`/v1/models`) and are free-tier eligible. They are small, fast
-  (low latency on a phone) and cheap, at $0.20/$0.50 and $0.10/$0.40 per million input/output tokens. Both are
-  good at explaining code and reading tracebacks. Non-reasoning variants keep answers fast and short, which
-  suits Socratic tutoring. If the primary returns 403/429/5xx, the fallback is tried. A 402 (quota exhausted)
-  is not retried.
-- **Staying within the free credit** (all server-side, `src/lib/server/tutor/config.ts`):
-  - per-learner daily message cap (`TUTOR_DAILY_LIMIT`, default 30/day)
-  - global daily cap (`TUTOR_GLOBAL_DAILY_LIMIT`, default 500/day)
-  - **monthly budget guard** (`TUTOR_MONTHLY_BUDGET_USD`, default $4, below the $5 credit). Every call's token
-    usage × price is recorded, and unknown models are costed pessimistically.
-  - `max_tokens` = `TUTOR_MAX_OUTPUT_TOKENS` (default 600), bounded context, 30 s timeout, 8 requests/min per user.
-  - Rough budget: about 3k input + 600 output tokens is about $0.001 per message, so roughly 4,000 messages/month.
-  - At a cap, the learner sees a friendly "Daily tutor limit reached" state (or, if the monthly budget is used up, "AI Tutor
-    unavailable, back next month"). Hints, error explanations and everything else keep working.
-- **What the tutor sees:** built on the server, never trusted from the client. It gets the current lesson and exercise, the learner's
-  code, output/traceback, recent attempts, hints used, concept mastery and recurring mistakes.
-- **What it does:** it explains concepts, reviews code, interprets tracebacks, asks guiding questions, gives
-  progressive hints, diagnoses misconceptions and explains why code works or fails. It adapts to mastery and avoids handing
-  out solutions (the system prompt plus the server-side filter).
-- **Adding a provider:** implement `TutorProvider` (`src/lib/server/tutor/provider.ts`) and register it in
-  `getTutorProvider()`.
+**Stateless:** the browser sends the question plus a compact, size-limited context (current code, output/error,
+recent attempts, hints unlocked, mastery for the relevant concepts, recurring mistakes, and up to 8 earlier chat
+turns). The server validates it with zod (64 KB body cap) and adds curriculum text **from its own copy of the
+content, looked up by id**: instructions, test names, unlocked hints, lesson position, prerequisites and what
+comes next. The solution is included only when you've unlocked it. The server stores nothing. Chats are kept
+only in your browser.
 
-## Database
+**Teaching rules** (system prompt): guide rather than do, give progressive hints, **encourage prediction**
+before explaining, walk through tracebacks, and never write the full solution before it's unlocked. A
+server-side filter replaces replies that reproduce the locked solution. Lessons, hints and debugging guides
+remain the main teaching material. The tutor supports them and is never the only source.
 
-| Environment | Driver | Notes |
-|---|---|---|
-| local dev / tests | SQLite (`node:sqlite`) | `SQLITE_PATH`, default `./data/pytutor.db`. Auto-migrates. |
-| production | Postgres (`pg`) | `DATABASE_URL=postgres://…` (e.g. Neon from the Vercel Marketplace). Run `npm run db:migrate`. |
+### Provider order
+1. **Vercel AI Gateway** (OpenAI-compatible, authenticated by the deployment's OIDC token, so no key exists).
+   It uses the team's **free monthly AI Gateway credit**. No credits are purchased and auto top-up stays off,
+   so the gateway itself refuses (HTTP 402) once the free credit is gone. **Budget guard:** before each call the
+   server reads the live balance (`GET /v1/credits`, cached 60 s) and skips the gateway while it's below
+   `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). Models: `TUTOR_MODELS` (default
+   `spacexai/grok-4.1-fast-non-reasoning`, then `google/gemini-2.5-flash-lite`).
+2. **Kimi (fallback)**, via the OpenAI-compatible Kimi Code endpoint (`https://api.kimi.com/coding/v1`, model
+   `kimi-for-coding`), with `KIMI_API_KEY` stored as an encrypted server-side env var. It's used only when the
+   gateway is unconfigured, errors, or hits the budget guard. It has its **own daily cap**
+   (`TUTOR_KIMI_DAILY_LIMIT`, default 40) so it can't drain the owner's Kimi coding quota, and it sends an
+   honest `User-Agent: python-ai-tutor/1.0`. *Terms caveat:* Kimi Code memberships are meant for personal,
+   interactive use. Using the key for your own learning is the intended case, but letting other people use it
+   (for example through a public URL) could count as account sharing. Leave `KIMI_API_KEY` unset if the app is
+   shared.
 
-SQLite is **refused** on Vercel production, because the filesystem there is ephemeral and progress would be lost.
-The Postgres driver is covered by `tests/integration/postgres.test.ts`, which runs against PGlite (real
-Postgres compiled to WASM) over the Postgres wire protocol.
+### Tutor limits (exact guarantee)
+- Per client IP: 6 requests/minute and `TUTOR_DAILY_LIMIT` (default 40) per UTC day. Global: `TUTOR_GLOBAL_DAILY_LIMIT`
+  (default 300) per UTC day. Kimi: `TUTOR_KIMI_DAILY_LIMIT` (default 40) per UTC day. Also `max_tokens` 600
+  and a 30 s timeout. Requests that no provider answered aren't counted.
+- These counters are **in memory, per server instance** (there's no database). A low-traffic app normally runs on
+  one warm instance, but a cold start or a second instance begins with fresh counters. So they're
+  **best-effort abuse throttles, not hard guarantees**.
+- The **hard money guarantee** comes from the gateway itself: with no purchased credits and no auto top-up, the
+  gateway can't spend beyond the free credit. The balance check is an extra early stop. On the Kimi side, the
+  owner's subscription quota is the hard limit, and the Kimi cap is best-effort protection for it.
+- At a limit you see "Daily tutor limit reached" or "AI Tutor unavailable", with the reason in plain words.
+  Everything else keeps working.
 
-## Deploying to Vercel (not done yet; steps for the owner)
+## Deploying (Vercel Hobby)
 
-1. Create or link a Vercel project and add a Postgres database (e.g. Neon via Marketplace), which sets `DATABASE_URL`.
-2. Run `DATABASE_URL=… npm run db:migrate` once (and after schema changes).
-3. Enable **AI Gateway** for the team. OIDC works automatically on deployments. **Do not buy credits** and leave
-   **auto top-up off** (buying credits ends free-tier-only usage). Optionally set a budget under
-   *AI Gateway → Usage & Budgets* as a second guard.
-4. Deploy. Check `/api/health` (it reports DB status and a `tutor: true/false` configured flag, never secrets).
+1. `vercel link` (project `python-ai-tutor`), then `vercel deploy --prod`. No database or integrations are needed.
+2. AI Gateway works through OIDC automatically. **Don't buy credits and leave auto top-up off.**
+3. Optional Kimi fallback: `printf %s "$KIMI_API_KEY" | vercel env add KIMI_API_KEY production` (encrypted, server-only), then redeploy.
+4. Check `/api/health`. It returns only booleans: `tutor`, `gatewayConfigured`, `fallbackConfigured`.
 
 See `.env.example` for all variables.

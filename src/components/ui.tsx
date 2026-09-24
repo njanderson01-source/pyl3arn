@@ -16,3 +16,5 @@ export function relTime(t: number) {
   if (d < 86400_000) return `${Math.round(d / 3600_000)} h ago`;
   return `${Math.round(d / 86400_000)} d ago`;
 }
+const TYPE_LABELS: Record<string, string> = { IncorrectDataHandling: "Incorrect data handling", WrongCondition: "Wrong condition", WrongLoop: "Wrong loop", WrongReturn: "Wrong return value", WrongAssumption: "Wrong assumption" };
+export const errorTypeLabel = (t: string) => TYPE_LABELS[t] ?? t;

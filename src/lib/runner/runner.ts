@@ -1,5 +1,7 @@
 "use client";
 import { PYODIDE_VERSION } from "./pyodide-version";
+/** Bump when public/py/*.py or the worker protocol changes, so browsers fetch fresh copies. */
+const RUNNER_REV = 2;
 
 export interface PyError { type: string; message: string; line: number | null; traceback: string }
 export interface RunResult { output: string; error: PyError | null; truncated: boolean; stopped?: boolean; timedOut?: boolean; ms: number }
@@ -31,7 +33,7 @@ class PythonRunner {
     if (this.readyPromise) return this.readyPromise;
     this.set("loading");
     this.lastError = null;
-    const w = new Worker(`/runner-worker.js?v=${PYODIDE_VERSION}`, { type: "module", name: "python-runner", credentials: "omit" });
+    const w = new Worker(`/runner-worker.js?v=${PYODIDE_VERSION}&r=${RUNNER_REV}`, { type: "module", name: "python-runner", credentials: "omit" });
     this.worker = w;
     this.readyPromise = new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => { this.fail("Python took too long to load. Check your connection and try again."); reject(new Error("load timeout")); }, LOAD_TIMEOUT);
@@ -108,12 +110,12 @@ class PythonRunner {
     });
   }
 
-  run(opts: { code: string; stdin?: string; files?: Record<string, string>; timeoutMs?: number }, onOutput?: (s: string) => void) {
-    return this.send<RunResult>("run", { code: opts.code, stdin: opts.stdin ?? "", files: opts.files ?? {} }, opts.timeoutMs ?? RUN_TIMEOUT, onOutput);
+  run(opts: { code: string; stdin?: string; files?: Record<string, string>; argv?: string[]; timeoutMs?: number }, onOutput?: (s: string) => void) {
+    return this.send<RunResult>("run", { code: opts.code, stdin: opts.stdin ?? "", files: opts.files ?? {}, argv: opts.argv ?? [] }, opts.timeoutMs ?? RUN_TIMEOUT, onOutput);
   }
 
-  grade(opts: { code: string; tests: TestSpec[]; stdin?: string; files?: Record<string, string>; decisions?: Record<string, string> }) {
-    return this.send<GradeResult>("grade", { code: opts.code, tests: opts.tests, stdin: opts.stdin ?? "", files: opts.files ?? {}, decisions: opts.decisions ?? {} }, GRADE_TIMEOUT);
+  grade(opts: { code: string; tests: TestSpec[]; stdin?: string; files?: Record<string, string>; argv?: string[]; decisions?: Record<string, string> }) {
+    return this.send<GradeResult>("grade", { code: opts.code, tests: opts.tests, stdin: opts.stdin ?? "", files: opts.files ?? {}, argv: opts.argv ?? [], decisions: opts.decisions ?? {} }, GRADE_TIMEOUT);
   }
 
   probe() { return this.send<Record<string, string>>("probe", {}, 5000); }

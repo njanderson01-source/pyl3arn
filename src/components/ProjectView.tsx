@@ -1,15 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { PublicProject } from "@/lib/server/public-content";
-import { api, ApiError } from "@/lib/client/api";
+import type { Project } from "@content/schema";
 import { CodeLab } from "./CodeLab";
+import { useApp } from "./AppProvider";
+import { chooseDecision, saveReflection as saveReflectionFn, projectState, EngineError } from "@/lib/learner/engine";
 import { Markdown } from "./Markdown";
 
-interface State { status: string; completed: string[]; decisions: Record<string, string>; reflections: Record<string, string> }
-
-export function ProjectView({ project, initial }: { project: PublicProject; initial: State }) {
-  const [st, setSt] = useState<State>(initial);
+export function ProjectView({ project }: { project: Project }) {
+  const { state, repo, catalog } = useApp();
+  const st = projectState(state, project.id);
   const firstOpen = project.milestones.findIndex((m) => !st.completed.includes(m.id));
   const [idx, setIdx] = useState(firstOpen === -1 ? project.milestones.length - 1 : firstOpen);
   const [append, setAppend] = useState<{ id: number; text: string } | null>(null);
@@ -23,13 +23,13 @@ export function ProjectView({ project, initial }: { project: PublicProject; init
 
   useEffect(() => { setErr(null); }, [idx]);
 
-  const choose = async (optionId: string) => {
-    try { setSt(await api<State>("/api/projects/decision", { body: { projectId: project.id, milestoneId: m.id, optionId } })); setErr(null); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : "Couldn't save your decision."); }
+  const choose = (optionId: string) => {
+    try { repo.mutate((d) => chooseDecision(d, catalog, project.id, m.id, optionId, m.decision?.options.map((o) => o.id) ?? [])); setErr(null); }
+    catch (e) { setErr(e instanceof EngineError ? e.message : "Couldn't save your decision."); }
   };
   const saveReflection = async (key: string, text: string) => {
-    try { setSt(await api<State>("/api/projects/reflection", { body: { projectId: project.id, key, text } })); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : "Couldn't save."); }
+    try { repo.mutate((d) => saveReflectionFn(d, catalog, project.id, key, text)); await repo.flush(); }
+    catch (e) { setErr(e instanceof EngineError ? e.message : "Couldn't save."); throw e; }
   };
 
   return (
@@ -66,14 +66,10 @@ export function ProjectView({ project, initial }: { project: PublicProject; init
         )}
         {needsStub && <p><button className="btn small" onClick={() => setAppend({ id: Date.now(), text: m.starter })}>Add this milestone&apos;s starter code to my program</button></p>}
       </section>
-      <CodeLab key={project.id} contextKey={`project:${project.id}`} starter={project.milestones[0].starter} files={m.files} stdin={m.stdin} tests={m.tests} itemId={m.id} decisions={st.decisions}
+      <CodeLab key={project.id} contextKey={`project:${project.id}`} starter={project.milestones[0].starter} files={m.files} stdin={m.stdin} argv={m.argv} tests={m.tests} itemId={m.id} decisions={st.decisions}
+        hints={m.hints} solution={m.solution} altSolutions={m.altSolutions} decisionId={m.decision?.id}
         concepts={project.concepts} title={`${project.title} code`} minLines={14} appendRequest={append} onCodeChange={setCode}
-        checkDisabledReason={decisionMade ? null : "Choose a design decision above before checking."}
-        onGraded={(a) => {
-          if (a.passed) {
-            setSt((s) => ({ ...s, completed: s.completed.includes(m.id) ? s.completed : [...s.completed, m.id], status: a.projectCompleted ? "completed" : "in_progress" }));
-          }
-        }} />
+        checkDisabledReason={decisionMade ? null : "Choose a design decision above before checking."} />
       {err && <p className="error-text" role="alert">{err}</p>}
       {st.completed.includes(m.id) && (
         <Reflection key={m.id} label="What did you learn in this milestone? What would you do differently?" initial={st.reflections[m.id] ?? ""} onSave={(t) => saveReflection(m.id, t)} />
@@ -91,7 +87,7 @@ function Reflection({ label, initial, onSave }: { label: string; initial: string
     <div className="card">
       <label className="field"><span>Reflection</span><span className="small muted" style={{ fontWeight: 400 }}>{label}</span>
         <textarea rows={3} value={t} onChange={(e) => { setT(e.target.value); setSaved(false); }} maxLength={5000} /></label>
-      <button className="btn small" disabled={!t.trim()} onClick={async () => { await onSave(t); setSaved(true); }}>{saved ? "Saved ✓" : "Save reflection"}</button>
+      <button className="btn small" disabled={!t.trim()} onClick={async () => { try { await onSave(t); setSaved(true); } catch { /* error shown above */ } }}>{saved ? "Saved ✓" : "Save reflection"}</button>
     </div>
   );
 }

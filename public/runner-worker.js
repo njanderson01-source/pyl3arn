@@ -9,6 +9,7 @@
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = /^[0-9.]+$/.test(params.get("v") || "") ? params.get("v") : null;
+const REV = /^[0-9]{1,4}$/.test(params.get("r") || "") ? params.get("r") : "0";
 
 let py = null;
 const post = (msg) => self.postMessage(msg);
@@ -36,7 +37,7 @@ async function init() {
   const { loadPyodide } = await import(`${base}pyodide.mjs`);
   py = await loadPyodide({ indexURL: base, fullStdLib: false, stdout: () => {}, stderr: () => {} });
   const [sandbox, requests, mockAi] = await Promise.all(["sandbox", "requests", "mock_ai"].map(async (n) => {
-    const r = await fetch(`/py/${n}.py?v=${VERSION}`, { credentials: "omit" });
+    const r = await fetch(`/py/${n}.py?v=${VERSION}&r=${REV}`, { credentials: "omit" });
     if (!r.ok) throw new Error(`Could not load ${n}.py`);
     return r.text();
   }));
@@ -68,12 +69,14 @@ self.onmessage = async (ev) => {
   try {
     if (m.type === "run") {
       const { emit, flush } = makeEmitter(m.id);
+      py.globals.get("sandbox_set_argv")(JSON.stringify(m.argv || []));
       const fn = py.globals.get("sandbox_run");
       const res = JSON.parse(fn(String(m.code), String(m.stdin || ""), JSON.stringify(m.files || {}), emit));
       fn.destroy();
       flush();
       post({ type: "done", id: m.id, ...res });
     } else if (m.type === "grade") {
+      py.globals.get("sandbox_set_argv")(JSON.stringify(m.argv || []));
       const fn = py.globals.get("sandbox_grade");
       const res = JSON.parse(fn(String(m.code), String(m.stdin || ""), JSON.stringify(m.files || {}), JSON.stringify(m.tests || []), JSON.stringify(m.decisions || {})));
       fn.destroy();

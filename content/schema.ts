@@ -14,7 +14,7 @@ export const md = (strings: TemplateStringsArray, ...values: unknown[]) => {
 
 export const ERROR_TYPES = [
   "SyntaxError", "NameError", "TypeError", "IndexError", "KeyError", "ValueError",
-  "WrongCondition", "WrongLoop", "WrongReturn", "WrongAssumption",
+  "WrongCondition", "WrongLoop", "WrongReturn", "WrongAssumption", "IncorrectDataHandling",
 ] as const;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "ids are lowercase-kebab-case");
@@ -32,6 +32,8 @@ export const SolutionSchema = z.object({ code: nonEmpty, explanation: nonEmpty }
 const runnable = {
   stdin: z.string().optional(),
   files: z.record(z.string(), z.string()).optional(),
+  /** Simulated command-line arguments (sys.argv[1:]); the browser has no real shell. */
+  argv: z.array(z.string()).optional(),
 };
 
 export const ExerciseSchema = z.object({

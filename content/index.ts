@@ -59,3 +59,7 @@ export const gradableItems: Map<string, GradableItem> = (() => {
 export function lessonForConcept(conceptId: string) {
   return lessons.find((l) => l.concepts.includes(conceptId));
 }
+
+import { buildCatalog } from "@/lib/learner/catalog";
+/** Compact index for the client-side learner engine. */
+export const catalog = buildCatalog({ stages, concepts, lessons, extraDrills, projects, reviewItems });

@@ -13,19 +13,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:content": "CONTENT_STRICT=1 vitest run tests/unit/content.test.ts",
-    "test:e2e": "playwright test",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
-    "@electric-sql/pglite": "^0.5.8",
-    "@electric-sql/pglite-socket": "^0.2.11",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.4",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.0.1"
   },
@@ -38,7 +33,6 @@
     "@vercel/oidc": "^3.8.9",
     "codemirror": "^6.0.2",
     "next": "^16.3.6",
-    "pg": "^8.23.0",
     "pyodide": "^314.0.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

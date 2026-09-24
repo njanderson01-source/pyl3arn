@@ -98,7 +98,7 @@ textarea { resize: vertical; }
 .md blockquote { margin: 0 0 .8em; padding: 4px 12px; border-left: 4px solid var(--primary); background: var(--surface-2); border-radius: 0 8px 8px 0; }
 
 /* Code lab */
-.lab { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.lab { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: clip; }
 .lab-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
 .lab-status { margin-left: auto; }
 .lab-note { padding: 0 10px; }
@@ -124,9 +124,10 @@ textarea { resize: vertical; }
 :root[data-theme="dark"] .editor-host .cm-editor { color: var(--text); }
 .extra-keys { display: flex; gap: 4px; overflow-x: auto; padding: 6px; border-top: 1px solid var(--border); background: var(--surface-2); scrollbar-width: none; }
 .key { min-width: 40px; min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-family: ui-monospace, monospace; font-size: 1rem; cursor: pointer; flex: none; }
-@media (min-width: 960px) { .extra-keys { display: none; } }
+@media (min-width: 960px) and (hover: hover) and (pointer: fine) { .extra-keys { display: none; } }
+@media (any-pointer: coarse) { .extra-keys { display: flex; } } /* touch laptops (e.g. Yoga C930): trackpad is primary but a touch screen exists */
 .stdin { display: block; padding: 8px; border-top: 1px solid var(--border); }
-.stdin textarea { font-family: ui-monospace, monospace; font-size: .9rem; min-height: 56px; }
+.stdin textarea, .stdin input { font-family: ui-monospace, monospace; font-size: .9rem; min-height: 56px; }
 .output-wrap { padding: 8px; }
 .output { margin: 0; min-height: 140px; max-height: 420px; overflow: auto; background: var(--code-bg); color: var(--code-ink); padding: 10px; border-radius: 8px; font-size: calc(var(--code-size) - 1px); white-space: pre-wrap; word-break: break-word; }
 .output .muted { color: #8b98a9; }
@@ -190,3 +191,15 @@ details.reveal summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .features { display: grid; gap: 12px; }
 @media (min-width: 720px) { .features { grid-template-columns: repeat(3, 1fr); } }
 .table { width: 100%; border-collapse: collapse; font-size: .92rem; } .table th, .table td { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
+
+/* On-screen keyboard open (phones): give the editor the room, keep Run reachable. */
+:root[data-kb="open"] .bottomnav, :root[data-kb="open"] .step-nav { display: none; }
+:root[data-kb="open"] main.with-nav { padding-bottom: 8px; }
+:root[data-kb="open"] .topbar { position: static; }
+:root[data-kb="open"] .lab-toolbar { position: sticky; top: 0; z-index: 15; }
+.page-banner { margin: 8px auto; max-width: 1100px; }
+.save-dot { min-width: 3.5em; text-align: right; }
+.avatar-warn { background: var(--bad); color: #fff; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .92rem; }
+.plain { list-style: none; padding: 0; margin: 0 0 8px; } .plain li { margin: 4px 0; }

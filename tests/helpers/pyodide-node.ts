@@ -12,15 +12,17 @@ export interface GradeResult extends RunResult { results: { id: string; name: st
 
 export class PythonSandbox {
   constructor(private py: PyodideInterface) {}
-  run(code: string, stdin = "", files: Record<string, string> = {}): RunResult {
+  run(code: string, stdin = "", files: Record<string, string> = {}, argv: string[] = []): RunResult {
     let output = "";
+    this.py.globals.get("sandbox_set_argv")(JSON.stringify(argv));
     const emit = (_stream: string, s: string) => { output += s; };
     const fn = this.py.globals.get("sandbox_run");
     const res = JSON.parse(fn(code, stdin, JSON.stringify(files), emit));
     fn.destroy();
     return { ...res, output };
   }
-  grade(code: string, tests: { id: string; name: string; code: string }[], stdin = "", files: Record<string, string> = {}, decisions: Record<string, string> = {}): GradeResult {
+  grade(code: string, tests: { id: string; name: string; code: string }[], stdin = "", files: Record<string, string> = {}, decisions: Record<string, string> = {}, argv: string[] = []): GradeResult {
+    this.py.globals.get("sandbox_set_argv")(JSON.stringify(argv));
     const fn = this.py.globals.get("sandbox_grade");
     const res = JSON.parse(fn(code, stdin, JSON.stringify(files), JSON.stringify(tests), JSON.stringify(decisions)));
     fn.destroy();

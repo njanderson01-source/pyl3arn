@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeMastery, nextInterval, type AttemptEvidence } from "@/lib/server/mastery";
+import { computeMastery, nextInterval, type AttemptEvidence } from "@/lib/learner/mastery";
 
 const DAY = 86400000;
 const a = (o: Partial<AttemptEvidence>): AttemptEvidence => ({ itemId: "x", kind: "exercise", passed: true, hintsUsed: 0, solutionViewed: false, createdAt: 0, ...o });

@@ -1,27 +1,54 @@
 "use client";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { setCsrfToken } from "@/lib/client/api";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import type { Catalog } from "@/lib/learner/catalog";
+import { LearnerRepository, type RepoStatus } from "@/lib/learner/repository";
+import { emptyState, type LearnerState, type Settings } from "@/lib/learner/types";
+import * as engine from "@/lib/learner/engine";
 
-export interface ClientUser { id: string; username: string | null; email: string | null; displayName: string; isGuest: boolean; onboarded: boolean }
-export interface ClientSettings { theme: "system" | "light" | "dark"; fontSize: number; extraKeys: boolean; reducedMotion: boolean; tutorEnabled: boolean; autosave: boolean }
+export type ClientSettings = Settings;
 
-interface AppCtx { user: ClientUser | null; settings: ClientSettings; setSettings: (s: ClientSettings) => void }
+let singleton: LearnerRepository | null = null;
+export function getRepository() {
+  if (!singleton) singleton = new LearnerRepository();
+  return singleton;
+}
+
+interface AppCtx {
+  catalog: Catalog;
+  repo: LearnerRepository;
+  state: LearnerState;
+  status: RepoStatus;
+  settings: Settings;
+  setSettings: (patch: Partial<Settings>) => void;
+}
 const Ctx = createContext<AppCtx | null>(null);
 
-export const DEFAULTS: ClientSettings = { theme: "system", fontSize: 15, extraKeys: true, reducedMotion: false, tutorEnabled: true, autosave: true };
+const SERVER_STATE = emptyState(0);
+const SERVER_STATUS: RepoStatus = { phase: "loading", backend: null, persistent: null, saving: false, dirty: false, error: null, fallbackReason: null, recovered: null, lastSavedAt: null };
 
-export function AppProvider({ user, settings, csrfToken, children }: { user: ClientUser | null; settings: ClientSettings | null; csrfToken: string | null; children: ReactNode }) {
-  // Set synchronously so the very first API call from a child effect already has the token.
-  setCsrfToken(csrfToken);
-  const [s, setS] = useState<ClientSettings>(settings ?? DEFAULTS);
+export function AppProvider({ catalog, children }: { catalog: Catalog; children: ReactNode }) {
+  const repo = getRepository();
+  const state = useSyncExternalStore(repo.subscribe, repo.getState, () => SERVER_STATE);
+  const status = useSyncExternalStore(repo.subscribe, repo.getStatus, () => SERVER_STATUS);
+  useEffect(() => { void repo.init(); }, [repo]);
+  const s = state.settings;
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = s.theme;
     root.style.setProperty("--code-size", `${s.fontSize}px`);
     root.dataset.motion = s.reducedMotion ? "reduce" : "auto";
   }, [s]);
-  const value = useMemo(() => ({ user, settings: s, setSettings: setS }), [user, s]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const value = useMemo<AppCtx>(() => ({
+    catalog, repo, state, status, settings: s,
+    setSettings: (patch) => repo.mutate((d) => engine.setSettings(d, patch)),
+  }), [catalog, repo, state, status, s]);
+  return (
+    <Ctx.Provider value={value}>
+      {status.phase === "loading" ? (
+        <div className="page" role="status" aria-live="polite"><p className="muted">Loading your progress…</p></div>
+      ) : children}
+    </Ctx.Provider>
+  );
 }
 
 export function useApp() {
