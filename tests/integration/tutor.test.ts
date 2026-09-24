@@ -198,3 +198,18 @@ describe("answer protection", () => {
     expect(systemPrompt({ avgLevel: 4.5, solution: null })).toMatch(/proficient/);
   });
 });
+
+describe("live status", () => {
+  it("reports unavailable up front when no provider can serve (gateway below reserve, no Kimi)", async () => {
+    configure({ AI_GATEWAY_API_KEY: "gw-test", AI_GATEWAY_BASE_URL: `${base}/gw/v1` });
+    credits = { status: 200, body: { balance: "0", total_used: "0" } };
+    const s = await (await tutorRoute.GET(req("GET"))).json();
+    expect(s.status).toMatchObject({ state: "unavailable", reason: "budget" });
+    expect(seen.some((x) => x.which === "gateway")).toBe(false);
+  });
+  it("reports ready when the fallback can serve", async () => {
+    credits = { status: 200, body: { balance: "0", total_used: "0" } };
+    const s = await (await tutorRoute.GET(req("GET"))).json();
+    expect(s.status.state).toBe("ready");
+  });
+});

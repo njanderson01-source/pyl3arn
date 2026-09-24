@@ -53,6 +53,17 @@ export function tutorStatus(ip: string): TutorStatus {
   return { state: "ready", remainingToday: mine.remaining, dailyLimit: L.perIpDaily };
 }
 
+/** Like tutorStatus, but also asks each provider whether it can serve right now (credit reserve, Kimi cap). */
+export async function tutorStatusLive(ip: string): Promise<TutorStatus> {
+  const base = tutorStatus(ip);
+  if (base.state !== "ready") return base;
+  let lastKind = "not_configured";
+  for (const p of getTutorProviders()) {
+    try { await p.precheck(); return base; } catch (e) { lastKind = e instanceof ProviderError ? e.kind : "upstream"; }
+  }
+  return { state: "unavailable", reason: lastKind, message: ERROR_MESSAGES[lastKind] ?? UNAVAILABLE_MSG };
+}
+
 /** Builds the tutor's context: curriculum text comes from the server's own content (by id); learner data from the request. */
 export function buildContext(req: TutorRequest) {
   const item = req.itemId ? gradableItems.get(req.itemId) : undefined;
@@ -163,7 +174,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export async function askTutor(ip: string, req: TutorRequest): Promise<TutorReply> {
-  const status = tutorStatus(ip);
+  const status = await tutorStatusLive(ip);
   if (status.state !== "ready") return { ok: false, status };
   const L = tutorLimits();
   const who = ipKey(ip);

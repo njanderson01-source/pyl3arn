@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 import { checkSameOrigin, clientIp, errorResponse, json, readJson, HttpError } from "@/lib/server/http";
-import { askTutor, tutorStatus, TutorRequestSchema } from "@/lib/server/tutor/tutor";
+import { askTutor, tutorStatusLive, TutorRequestSchema } from "@/lib/server/tutor/tutor";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /** Tutor availability for this client. Stateless: no accounts, no stored history. */
 export async function GET(req: NextRequest) {
-  try { return json({ status: tutorStatus(clientIp(req)) }); } catch (e) { return errorResponse(e); }
+  try { return json({ status: await tutorStatusLive(clientIp(req)) }); } catch (e) { return errorResponse(e); }
 }
 
 export async function POST(req: NextRequest) {
