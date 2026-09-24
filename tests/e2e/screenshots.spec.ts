@@ -15,9 +15,11 @@ test("capture Pixel screenshots", async ({ page }, info) => {
   await page.screenshot({ path: `${OUT}/04-exercise-feedback.png` });
   await page.getByRole("tab", { name: "Help" }).click();
   await page.getByRole("tab", { name: "AI Tutor" }).click();
-  await page.getByRole("button", { name: "Give me a hint" }).click();
+  await expect(page.getByRole("button", { name: "Give me a hint" }).or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 30_000 });
+  if (await page.getByRole("button", { name: "Give me a hint" }).isVisible()) await page.getByRole("button", { name: "Give me a hint" }).click();
   await expect(page.getByTestId("tutor-reply").or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 60_000 });
-  await page.locator(".tutor").screenshot({ path: `${OUT}/05-ai-tutor.png` });
+  await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: `${OUT}/05-ai-tutor.png` });
   await gotoStep(page, "for-loops", "Learn");
   await page.screenshot({ path: `${OUT}/02-lesson.png` });
   await page.goto("/lab");
