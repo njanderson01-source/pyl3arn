@@ -24,7 +24,7 @@ export function ReviewView({ items }: { items: ReviewItem[] }) {
         <h1 style={{ margin: 0 }}>Review: {mastery.find((m) => m.conceptId === item.concept)?.title}</h1>
         <div className="card"><h3>{item.title}</h3><Markdown text={item.instructions} /></div>
         <CodeLab key={item.id} contextKey={`review:${item.id}`} starter={item.starter} stdin={item.stdin} files={item.files} argv={item.argv} tests={item.tests} itemId={item.id} concepts={item.concepts}
-          hints={item.hints} solution={item.solution} title="Review exercise" />
+          hints={item.hints} solution={item.solution} title="Review exercise" instructions={item.instructions} />
       </div>
     );
   }

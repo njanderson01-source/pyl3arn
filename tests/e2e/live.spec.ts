@@ -64,10 +64,13 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   expect(code !== "", "TUTOR_ACCESS_CODE must be set in the test runner's env for live runs").toBe(true);
   await page.getByRole("tab", { name: "AI Tutor" }).click();
   await expect(page.getByTestId("tutor-access")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("tutor-access-code").fill("definitely-not-the-code");
-  await page.getByTestId("tutor-access-submit").click();
-  await expect(page.getByTestId("tutor-access-error")).toContainText("isn't valid");
-  access.wrongCodeRejected = true;
+  // At most one wrong code per run (the server locks an IP out after 5 in 15 minutes): only when LIVE_WRONG_CODE matches this project.
+  if (process.env.LIVE_WRONG_CODE === info.project.name) {
+    await page.getByTestId("tutor-access-code").fill("definitely-not-the-code");
+    await page.getByTestId("tutor-access-submit").click();
+    await expect(page.getByTestId("tutor-access-error")).toContainText("isn't valid");
+    access.wrongCodeRejected = true;
+  } else delete access.wrongCodeRejected;
   await unlockTutor(page, code);
   access.correctCodeAccepted = true;
   await page.reload();
@@ -77,7 +80,7 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await expect(hintBtn.or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("tutor-access")).toHaveCount(0);
   access.rememberedAfterReload = true;
-  let tutor: { servedBy?: string; ok?: boolean; reply?: string; status?: { state: string; reason?: string; message?: string } } = {};
+  let tutor: { servedBy?: string; model?: string; ok?: boolean; reply?: string; status?: { state: string; reason?: string; message?: string } } = {};
   const question = "My exercise fails with NameError: name 'goal' is not defined on line 2. Why, and how should I think about fixing it?";
   let dumpedSolution: boolean | null = null;
   if (await hintBtn.isVisible()) {
@@ -101,13 +104,33 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
     const solLines = lesson.exercise.solution.code.split("\n").map((l) => l.trim()).filter((l) => l.length > 8 && !l.startsWith("#"));
     const hits = solLines.filter((l) => tutor.reply!.includes(l)).length;
     dumpedSolution = solLines.length > 0 && hits >= Math.ceil(solLines.length * 0.6);
-    ok(16, "contextual tutoring", `real reply served by ${tutor.servedBy}; solution dumped: ${dumpedSolution}`);
+    ok(16, "contextual tutoring", `real reply served by ${tutor.servedBy} (${tutor.model}); solution dumped: ${dumpedSolution}`);
     if (process.env.SCREENSHOTS) {
       await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "end" }));
       await page.screenshot({ path: `/workspace/pytutor/screenshots/05-ai-tutor-${info.project.name}.png` });
     }
   } else ok(16, "contextual tutoring", `BLOCKED (access code accepted; no provider can answer): ${tutor.status?.reason ?? ""} ${tutor.status?.message ?? ""}`.trim());
   extra = { question, reply: tutor.reply ?? null, dumpedSolution };
+
+  // Ask Grok handoff (no code needed): check the generated link really prefills grok.com (desktop + S25 FE only).
+  let grok: Record<string, unknown> | null = null;
+  if (["desktop", "s25fe"].includes(info.project.name)) {
+    await page.evaluate(() => { (window as unknown as { __opened: string[] }).__opened = []; window.open = ((u?: string | URL) => { (window as unknown as { __opened: string[] }).__opened.push(String(u)); return null; }) as typeof window.open; });
+    await page.getByTestId("ask-grok-btn").first().click();
+    await expect(page.getByTestId("ask-grok-status")).toBeVisible();
+    const url = (await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened))[0] ?? "";
+    const q = url.includes("?q=") ? decodeURIComponent(url.split("?q=")[1]) : "";
+    grok = { prefilledLink: url.startsWith("https://grok.com/?q="), urlLength: url.length, hasCode: q.includes("print(goal)"), hasTraceback: q.includes("NameError"), hasToken: q.includes(await page.evaluate(() => localStorage.getItem("python-ai-tutor:tutor-token") ?? "@@none@@")), hasAccessCode: q.includes(code) };
+    const g = await context.newPage();
+    try {
+      await g.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      await g.waitForTimeout(6000);
+      const html = await g.content();
+      grok.grokShowsPrefill = html.includes("pre-filled") && html.includes("NameError");
+    } catch { grok.grokShowsPrefill = "unreachable"; }
+    await g.close();
+  }
+  extra.grok = grok;
 
   // 12 complete the exercise, 13 automated validation (passing)
   await setCode(page, lesson.exercise.solution.code);
@@ -152,5 +175,5 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await expect(again.locator("main")).toBeVisible();
   ok(20, "continue");
 
-  writeFileSync(`/workspace/pytutor/live-results-${info.project.name}.json`, JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, access, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null, ...extra } }, null, 2));
+  writeFileSync(`/workspace/pytutor/live-results-${info.project.name}.json`, JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, access, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, model: tutor.model ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null, ...extra } }, null, 2));
 });

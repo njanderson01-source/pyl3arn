@@ -23,7 +23,7 @@ export function GymView({ drills }: { drills: D[] }) {
         <button className="btn ghost small" onClick={() => { setActive(null); setTries(0); }}>← All drills</button>
         <h1 style={{ margin: 0 }}>{d.title}</h1>
         <div className="card"><span className="pill warn">{label(d.errorType)}</span><Markdown text={d.scenario} /></div>
-        <CodeLab key={d.id} contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} argv={d.argv} tests={d.tests} itemId={d.id} lessonId={d.lessonId ?? undefined} concepts={d.concepts} hints={d.hints} solution={d.solution} title="Debug drill" onRan={() => setTries((t) => t + 1)} onGraded={() => setTries((t) => t + 1)} />
+        <CodeLab key={d.id} contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} argv={d.argv} tests={d.tests} itemId={d.id} lessonId={d.lessonId ?? undefined} concepts={d.concepts} hints={d.hints} solution={d.solution} title="Debug drill" instructions={d.scenario} onRan={() => setTries((t) => t + 1)} onGraded={() => setTries((t) => t + 1)} />
         <div className="card">
           <h3>Debugging guide</h3>
           <details className="reveal"><summary>What happened?</summary><Markdown text={d.what} /></details>

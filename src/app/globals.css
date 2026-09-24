@@ -204,3 +204,6 @@ details.reveal summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .92rem; }
 .plain { list-style: none; padding: 0; margin: 0 0 8px; } .plain li { margin: 4px 0; }
+.askgrok { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.askgrok-rec { border-top: 0; padding-top: 4px; margin-top: 4px; }
+.askgrok-text { width: 100%; font-family: ui-monospace, monospace; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--surface); color: var(--text); }

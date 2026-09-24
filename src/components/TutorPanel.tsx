@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import { useApp } from "./AppProvider";
 import { appendTutor, tutorLearnerContext } from "@/lib/learner/engine";
+import { AskGrok } from "./AskGrok";
+import type { GrokTask } from "@/lib/grokPrompt";
 import { clearTutorToken, getTutorToken, onTutorTokenChange, setTutorToken } from "@/lib/tutorToken";
 
 type Status = { state: "ready"; remainingToday: number; dailyLimit: number } | { state: "limit"; dailyLimit: number; message: string } | { state: "unavailable"; reason: string; message: string } | { state: "locked"; message: string };
@@ -33,7 +35,7 @@ async function postJson<T>(url: string, body?: unknown, timeoutMs = 45_000): Pro
   return { status: res.status, data: (await res.json().catch(() => null)) as T | null };
 }
 
-export function TutorPanel({ contextKey, itemId, lessonId, snapshot }: { contextKey: string; itemId?: string; lessonId?: string; snapshot: () => TutorSnapshot }) {
+export function TutorPanel({ contextKey, itemId, lessonId, snapshot, task }: { contextKey: string; itemId?: string; lessonId?: string; snapshot: () => TutorSnapshot; task?: GrokTask }) {
   const { settings, state, repo, catalog } = useApp();
   const [status, setStatus] = useState<Status | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -53,7 +55,8 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot }: { context
   useEffect(() => onTutorTokenChange(() => { void load(); }), [load]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages.length, busy]);
 
-  if (!settings.tutorEnabled) return <div className="panel-pad muted">The AI Tutor is turned off in Settings.</div>;
+  const grok = (recommended: boolean) => <AskGrok itemId={itemId} lessonId={lessonId} task={task} snapshot={snapshot} recommended={recommended} />;
+  if (!settings.tutorEnabled) return <div className="panel-pad"><p className="muted">The AI Tutor is turned off in Settings.</p>{grok(true)}</div>;
 
   const ask = async (mode: string, message = "") => {
     setBusy(true); setErr(null);
@@ -95,6 +98,7 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot }: { context
           <strong>{status.state === "limit" ? "Daily tutor limit reached" : "AI Tutor unavailable"}</strong>
           <p>{status.message}</p>
           {status.state === "unavailable" && <button className="btn btn-ghost btn-sm" onClick={() => void load()}>Check again</button>}
+          {grok(true)}
         </div>
       )}
       <div className="tutor-msgs" aria-live="polite">
@@ -121,6 +125,7 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot }: { context
         </>
       )}
       {err && <p className="error-text" role="alert">{err}</p>}
+      {(!status || status.state === "ready" || status.state === "locked") && grok(false)}
     </div>
   );
 }

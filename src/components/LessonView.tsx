@@ -106,14 +106,14 @@ function StepBody({ lesson, step, conceptTitles, next }: { lesson: Lesson; step:
           <div className="card"><Markdown text={lesson.experiment.instructions} />
             {lesson.experiment.infinite && <p className="notice notice-warn small">This program never ends on its own. Run it, watch it, then press <strong>■ Stop</strong>.</p>}
             <h3>Try this</h3><ul>{lesson.experiment.tryThis.map((t, j) => <li key={j}>{t}</li>)}</ul></div>
-          <CodeLab contextKey={`lesson:${lesson.id}:experiment`} starter={lesson.experiment.code} stdin={lesson.experiment.stdin} files={lesson.experiment.files} argv={lesson.experiment.argv} lessonId={lesson.id} concepts={lesson.concepts} title="Experiment" />
+          <CodeLab contextKey={`lesson:${lesson.id}:experiment`} starter={lesson.experiment.code} stdin={lesson.experiment.stdin} files={lesson.experiment.files} argv={lesson.experiment.argv} lessonId={lesson.id} concepts={lesson.concepts} title="Experiment" instructions={lesson.experiment.instructions} />
         </>
       );
     case "exercise":
       return (
         <>
           <div className="card"><h3>{lesson.exercise.title}</h3><Markdown text={lesson.exercise.instructions} /></div>
-          <CodeLab contextKey={`ex:${lesson.exercise.id}`} starter={lesson.exercise.starter} stdin={lesson.exercise.stdin} files={lesson.exercise.files} argv={lesson.exercise.argv} tests={lesson.exercise.tests} itemId={lesson.exercise.id} lessonId={lesson.id} concepts={lesson.exercise.concepts} hints={lesson.exercise.hints} solution={lesson.exercise.solution} title="Exercise" />
+          <CodeLab contextKey={`ex:${lesson.exercise.id}`} starter={lesson.exercise.starter} stdin={lesson.exercise.stdin} files={lesson.exercise.files} argv={lesson.exercise.argv} tests={lesson.exercise.tests} itemId={lesson.exercise.id} lessonId={lesson.id} concepts={lesson.exercise.concepts} hints={lesson.exercise.hints} solution={lesson.exercise.solution} title="Exercise" instructions={lesson.exercise.instructions} />
         </>
       );
     case "drill":
@@ -165,7 +165,7 @@ function Drill({ lesson }: { lesson: Lesson }) {
         <Markdown text={d.scenario} />
         <p className="small muted">This code has a bug. Run it, read what happens, find the cause, and fix it so the tests pass.</p>
       </div>
-      <CodeLab contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} argv={d.argv} tests={d.tests} itemId={d.id} lessonId={lesson.id} concepts={d.concepts} hints={d.hints} solution={d.solution} title="Debug drill"
+      <CodeLab contextKey={`drill:${d.id}`} starter={d.buggyCode} stdin={d.stdin} files={d.files} argv={d.argv} tests={d.tests} itemId={d.id} lessonId={lesson.id} concepts={d.concepts} hints={d.hints} solution={d.solution} title="Debug drill" instructions={d.scenario}
         onRan={() => setTries((t) => t + 1)} onGraded={(a) => { setTries((t) => t + 1); if (a.passed) setPassed(true); }} />
       <div className="card">
         <h3>Debugging guide</h3>

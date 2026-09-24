@@ -150,6 +150,21 @@ The tutor is **private**. The server needs `TUTOR_ACCESS_CODE` (chosen by the ow
 
 `TUTOR_PROVIDERS` sets the order (default `moonshot,gateway`; `none` switches the tutor off).
 
+### Ask Grok (handoff, no code needed)
+Next to the tutor there's an **Ask Grok ↗** button. It works without the access code and while the in-app tutor is
+unavailable; in the "unavailable / free credit used up" state it's shown as the recommended alternative. It builds
+a self-contained tutoring prompt from the same context the in-app tutor gets: lesson and position, concepts with
+mastery levels, task instructions, automated checks, attempts, last result and failing checks, hints opened, recurring
+mistakes, current code, output and traceback. The prompt asks Grok to be a Socratic tutor that guides, asks for
+predictions, and doesn't give the full solution. The prompt is built in the browser from curriculum text and this
+device's data only: no access code, device token or server secret is an input, and token-shaped strings are
+redacted as a last pass.
+- It copies the prompt and opens grok.com in a new tab. `https://grok.com/?q=…` was verified to prefill the message
+  (Grok asks "Send this message?" and sends nothing until you confirm). Links up to ~4 KB worked; ~8 KB was
+  rejected (403). So the app uses the full prompt if the link is ≤ 4,000 characters, a compact version if that fits,
+  and otherwise plain grok.com plus paste.
+- If the Clipboard API fails (common on some Android browsers), a read-only box with **Select all** appears.
+
 ### Tutor limits (exact guarantee)
 - Per client IP: 6 requests/minute and `TUTOR_DAILY_LIMIT` (default 40) per UTC day. Global: `TUTOR_GLOBAL_DAILY_LIMIT`
   (default 300) per UTC day. Kimi: `TUTOR_KIMI_DAILY_LIMIT` (default 40) per UTC day. Also `max_tokens` 600

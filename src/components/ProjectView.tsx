@@ -68,7 +68,7 @@ export function ProjectView({ project }: { project: Project }) {
       </section>
       <CodeLab key={project.id} contextKey={`project:${project.id}`} starter={project.milestones[0].starter} files={m.files} stdin={m.stdin} argv={m.argv} tests={m.tests} itemId={m.id} decisions={st.decisions}
         hints={m.hints} solution={m.solution} altSolutions={m.altSolutions} decisionId={m.decision?.id}
-        concepts={project.concepts} title={`${project.title} code`} minLines={14} appendRequest={append} onCodeChange={setCode}
+        concepts={project.concepts} title={`${project.title} code`} instructions={m.instructions} minLines={14} appendRequest={append} onCodeChange={setCode}
         checkDisabledReason={decisionMade ? null : "Choose a design decision above before checking."} />
       {err && <p className="error-text" role="alert">{err}</p>}
       {st.completed.includes(m.id) && (

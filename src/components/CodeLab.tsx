@@ -11,6 +11,8 @@ import { useApp } from "./AppProvider";
 export type AttemptResponse = AttemptResult;
 
 interface Props {
+  /** Task text for tutoring context (shown elsewhere on the page). */
+  instructions?: string;
   contextKey: string;
   starter: string;
   stdin?: string;
@@ -233,7 +235,7 @@ export function CodeLab(props: Props) {
               </div>
               {hasTests && helpTab === "hints" && props.hints && props.solution
                 ? <HintsPanel itemId={itemId!} hints={props.hints} solution={(props.decisionId && props.decisions?.[props.decisionId] && props.altSolutions?.[props.decisions[props.decisionId]]) || props.solution} onUseSolution={(c) => { onChange(c); setTab("code"); }} />
-                : <TutorPanel contextKey={contextKey} itemId={itemId} lessonId={props.lessonId} snapshot={snapshot} />}
+                : <TutorPanel contextKey={contextKey} itemId={itemId} lessonId={props.lessonId} snapshot={snapshot} task={{ instructions: props.instructions, tests: props.tests?.map((t) => ({ id: t.id, name: t.name })) }} />}
             </div>
           )}
         </div>
