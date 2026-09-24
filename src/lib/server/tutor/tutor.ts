@@ -153,7 +153,7 @@ export type TutorReply =
 
 const ERROR_MESSAGES: Record<string, string> = {
   quota: "The AI Tutor has used this month's free allowance. Hints and lessons still work.",
-  budget: "The AI Tutor has used this month's free allowance. Hints and lessons still work.",
+  budget: "The AI Tutor's free AI allowance is used up or not activated right now. Hints and lessons still work.",
   cap: "The AI Tutor has reached today's limit. It'll be back tomorrow (UTC).",
   rate_limited: "The AI Tutor is busy right now. Please try again in a minute.",
   timeout: "The AI Tutor took too long to answer. Please try again.",

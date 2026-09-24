@@ -11,3 +11,6 @@ coverage
 next-env.d.ts
 *.tsbuildinfo
 data/
+.vercel
+.env*.local
+.env*
