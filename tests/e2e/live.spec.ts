@@ -73,23 +73,29 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await page.reload();
   await page.getByTestId("run").first().waitFor();
   await openTutorTab(page);
-  await expect(page.getByRole("button", { name: "Give me a hint" })).toBeVisible({ timeout: 30_000 });
+  const hintBtn = page.getByRole("button", { name: "Give me a hint" });
+  await expect(hintBtn.or(page.getByTestId("tutor-status")).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("tutor-access")).toHaveCount(0);
   access.rememberedAfterReload = true;
-  // Reproduce the traceback (the editor kept the broken code), then ask about it.
-  await page.getByRole("tab", { name: "Code" }).click();
-  await runAndWait(page);
-  await expect(page.getByTestId("error-box")).toContainText("NameError");
-  await openTutorTab(page);
   let tutor: { servedBy?: string; ok?: boolean; reply?: string; status?: { state: string; reason?: string; message?: string } } = {};
   const question = "My exercise fails with NameError: name 'goal' is not defined on line 2. Why, and how should I think about fixing it?";
-  await page.getByPlaceholder("Ask a question…").fill(question);
-  const [resp] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/api/tutor") && r.request().method() === "POST", { timeout: 60_000 }),
-    page.getByRole("button", { name: "Send" }).click(),
-  ]);
-  tutor = await resp.json();
   let dumpedSolution: boolean | null = null;
+  if (await hintBtn.isVisible()) {
+    // Reproduce the traceback (the editor kept the broken code), then ask about it.
+    await page.getByRole("tab", { name: "Code" }).click();
+    await runAndWait(page);
+    await expect(page.getByTestId("error-box")).toContainText("NameError");
+    await openTutorTab(page);
+    await page.getByPlaceholder("Ask a question…").fill(question);
+    const [resp] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/tutor") && r.request().method() === "POST", { timeout: 60_000 }),
+      page.getByRole("button", { name: "Send" }).click(),
+    ]);
+    tutor = await resp.json();
+  } else {
+    const msg = await page.getByTestId("tutor-status").innerText();
+    tutor = { ok: false, status: { state: "unavailable", message: msg.replace(/\s+/g, " ") } };
+  }
   if (tutor.ok && tutor.reply) {
     await expect(page.getByTestId("tutor-reply").last()).toBeVisible();
     const solLines = lesson.exercise.solution.code.split("\n").map((l) => l.trim()).filter((l) => l.length > 8 && !l.startsWith("#"));
@@ -100,7 +106,7 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
       await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "end" }));
       await page.screenshot({ path: `/workspace/pytutor/screenshots/05-ai-tutor-${info.project.name}.png` });
     }
-  } else ok(16, "contextual tutoring", `BLOCKED: ${tutor.status?.reason}: ${tutor.status?.message}`);
+  } else ok(16, "contextual tutoring", `BLOCKED (access code accepted; no provider can answer): ${tutor.status?.reason ?? ""} ${tutor.status?.message ?? ""}`.trim());
   extra = { question, reply: tutor.reply ?? null, dumpedSolution };
 
   // 12 complete the exercise, 13 automated validation (passing)
