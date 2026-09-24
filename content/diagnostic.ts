@@ -1,0 +1,14 @@
+// Optional beginner diagnostic. It only recommends a starting point; it never grants mastery.
+// `lesson` is the lesson a learner should start at if they get this question wrong.
+export const diagnostic = [
+  { id: "dg-print", lesson: "first-program", concept: "python-basics", prompt: "What does this print?", code: "print(\"2 + 3\")", choices: ["5", "2 + 3", "\"2 + 3\"", "Nothing"], answer: 1, explanation: "Anything in quotes is text, printed exactly as written." },
+  { id: "dg-vars", lesson: "variables-types", concept: "variables", prompt: "What does this print?", code: "x = 4\nx = x * 2\nprint(x)", choices: ["4", "8", "x * 2", "Error"], answer: 1, explanation: "The right side (4 * 2) is computed, then x points to 8." },
+  { id: "dg-strings", lesson: "strings", concept: "string-formatting", prompt: "What does this print?", code: "name = \"Ada\"\nprint(f\"Hi {name}!\")", choices: ["Hi {name}!", "Hi Ada!", "Hi name!", "Error"], answer: 1, explanation: "f-strings replace {name} with the variable's value." },
+  { id: "dg-ops", lesson: "numbers-booleans", concept: "numbers-operators", prompt: "What is 7 // 2?", choices: ["3.5", "3", "4", "1"], answer: 1, explanation: "// is floor division: the whole-number part of 3.5." },
+  { id: "dg-if", lesson: "conditionals", concept: "conditionals", prompt: "What does this print?", code: "score = 70\nif score >= 80:\n    print(\"A\")\nelif score >= 60:\n    print(\"B\")\nelse:\n    print(\"C\")", choices: ["A", "B", "C", "B and C"], answer: 1, explanation: "The first true branch runs (70 >= 60) and the rest are skipped." },
+  { id: "dg-loop", lesson: "for-loops", concept: "for-loops", prompt: "What does this print?", code: "total = 0\nfor n in [1, 2, 3]:\n    total = total + n\nprint(total)", choices: ["3", "6", "123", "0"], answer: 1, explanation: "The loop adds 1, 2 and 3 to total." },
+  { id: "dg-list", lesson: "indexing-slicing", concept: "indexing-slicing", prompt: "items = [\"a\", \"b\", \"c\"]. What is items[-1]?", choices: ["\"a\"", "\"c\"", "Error", "\"b\""], answer: 1, explanation: "Negative indexes count from the end; -1 is the last item." },
+  { id: "dg-dict", lesson: "dicts", concept: "dicts", prompt: "user = {\"name\": \"Ada\", \"age\": 36}. How do you get the age?", choices: ["user.age", "user[1]", "user[\"age\"]", "user(age)"], answer: 2, explanation: "Dictionary values are looked up by key with square brackets." },
+  { id: "dg-func", lesson: "functions", concept: "functions", prompt: "What does this print?", code: "def double(n):\n    return n * 2\n\nprint(double(5) + 1)", choices: ["10", "11", "12", "Error"], answer: 1, explanation: "double(5) returns 10, then 1 is added." },
+  { id: "dg-json", lesson: "json", concept: "json", prompt: "Which module turns a JSON string into Python dicts and lists?", choices: ["csv", "json", "os", "math"], answer: 1, explanation: "json.loads parses JSON text." },
+];
