@@ -25,7 +25,7 @@ export function Onboarding({ firstLessonId }: { firstLessonId: string }) {
     <div className="page page-narrow stack">
       {step === 0 && (
         <div className="card stack">
-          <h1>Welcome! 👋</h1>
+          <h1>Welcome.</h1>
           <p>You&apos;ll learn Python by <strong>doing</strong>: short explanations, then real code you run yourself, with tests that tell you instantly whether it works.</p>
           <ul>
             <li>Each lesson: explanation → example → predict → experiment → exercise → debugging drill → quick check.</li>

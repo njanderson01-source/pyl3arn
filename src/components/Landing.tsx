@@ -12,7 +12,7 @@ export function Landing() {
   return (
     <div className="page page-narrow">
       <section className="landing-hero">
-        <h1>🐍 Python for AI</h1>
+        <h1>Python for AI</h1>
         <p className="muted">Learn real Python by writing and running code on your phone or laptop, from your first <code>print()</code> to parsing model output and evaluating AI results.</p>
         <Link className="btn primary block" href="/onboarding" data-testid="start">Start learning</Link>
         <p className="small muted" style={{ marginTop: 10 }}>Already have a backup file? <Link href="/settings#backup">Restore it in Settings</Link>.</p>

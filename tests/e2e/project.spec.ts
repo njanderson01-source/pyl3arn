@@ -36,13 +36,13 @@ test("complete a whole project, reflect, and see it on the dashboard after reloa
     await expect(page.getByTestId("grade-banner")).toContainText("All tests passed");
     if (j < p.milestones.length - 1) await page.getByRole("button", { name: "Next milestone →" }).click();
   }
-  await expect(page.getByText("Project complete! 🎉")).toBeVisible();
+  await expect(page.getByText("Project complete.")).toBeVisible();
   const final = page.getByLabel(p.reflection);
   await final.fill("I would count lines for chat logs because each message is one line.");
   await final.locator("xpath=following::button[1]").click();
   await expect(page.getByRole("button", { name: "Saved ✓" }).last()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Project complete! 🎉")).toBeVisible();
+  await expect(page.getByText("Project complete.")).toBeVisible();
   await expect(page.getByLabel(p.reflection)).toHaveValue(/count lines/);
   await page.goto("/projects");
   await expect(page.locator("body")).toContainText(/Text Analyzer[\s\S]*(Completed|complete)/i);

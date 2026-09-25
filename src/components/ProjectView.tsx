@@ -40,11 +40,11 @@ export function ProjectView({ project }: { project: Project }) {
       <nav className="row" aria-label="Milestones">
         {project.milestones.map((ms, j) => (
           <button key={ms.id} className={`btn small ${j === idx ? "primary" : ""}`} disabled={!unlocked(j)} onClick={() => setIdx(j)} aria-current={j === idx ? "step" : undefined}>
-            {st.completed.includes(ms.id) ? "✓ " : !unlocked(j) ? "🔒 " : ""}{j + 1}. {ms.title}
+            {st.completed.includes(ms.id) ? "✓ " : !unlocked(j) ? "[locked] " : ""}{j + 1}. {ms.title}
           </button>
         ))}
       </nav>
-      {st.status === "completed" && <div className="banner banner-pass"><strong>Project complete! 🎉</strong></div>}
+      {st.status === "completed" && <div className="banner banner-pass"><strong>Project complete.</strong></div>}
       <section className="card">
         <h2>Milestone {idx + 1}: {m.title}</h2>
         <Markdown text={m.instructions} />

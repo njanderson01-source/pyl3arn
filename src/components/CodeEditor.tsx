@@ -31,7 +31,7 @@ const accessibleHighlight = HighlightStyle.define([
   { tag: [t.string, t.special(t.string)], color: "var(--syn-str)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--syn-num)" },
   { tag: [t.comment, t.lineComment], color: "var(--syn-com)", fontStyle: "italic" },
-  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className), t.className], color: "var(--syn-def)" },
+  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className), t.className], color: "var(--syn-def)", fontWeight: "600" },
   { tag: [t.function(t.variableName), t.standard(t.variableName)], color: "var(--syn-fn)" },
   { tag: t.invalid, color: "var(--bad)", textDecoration: "underline wavy" },
 ]);

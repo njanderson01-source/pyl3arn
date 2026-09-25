@@ -206,7 +206,7 @@ export function CodeLab(props: Props) {
               {busy === "grade" && <p className="muted">Running tests…</p>}
               {attempt && (
                 <div className={`banner ${attempt.passed ? "banner-pass" : "banner-fail"}`} role="status" data-testid="grade-banner">
-                  {attempt.passed ? <strong>All tests passed! 🎉</strong> : <strong>{attempt.testsPassed} of {attempt.testsTotal} tests passed. Keep going.</strong>}
+                  {attempt.passed ? <strong>All tests passed.</strong> : <strong>{attempt.testsPassed} of {attempt.testsTotal} tests passed. Keep going.</strong>}
                   {attempt.masteryChanges.filter((m) => m.to > m.from).map((m) => <div key={m.conceptId} className="small">Mastery up: {catalog.concepts.find((c) => c.id === m.conceptId)?.title ?? m.conceptId} → {LEVEL_NAMES[m.to]}</div>)}
                   {attempt.lessonCompleted && <div className="small">Lesson complete!</div>}
                   {attempt.projectCompleted && <div className="small">Project complete!</div>}
