@@ -22,6 +22,15 @@ test("redesign screenshots", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator("h1")).toBeVisible();
   await shot("00-landing");
+  // Terafab-comparable frames: same viewport as the reference captures (1440×900 desktop, 412×915 phone).
+  const vp = page.viewportSize()!;
+  const cmp = async (name: string) => {
+    if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+    await shot(`cmp-${name}`);
+    await page.setViewportSize(vp);
+  };
+  await cmp("landing");
   await onboardFast(page);
   await page.waitForTimeout(500);
   await shot("01-dashboard");
@@ -61,4 +70,8 @@ test("redesign screenshots", async ({ page }, info) => {
 
   await page.goto("/learn");
   await shot("08-curriculum");
+
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("next-step")).toBeVisible();
+  await cmp("dashboard");
 });
