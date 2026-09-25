@@ -85,7 +85,8 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   let dumpedSolution: boolean | null = null;
   if (await hintBtn.isVisible()) {
     // Reproduce the traceback (the editor kept the broken code), then ask about it.
-    await page.getByRole("tab", { name: "Code" }).click();
+    const codeTab = page.getByRole("tab", { name: "Code" });
+    if (await codeTab.first().isVisible().catch(() => false)) await codeTab.first().click();
     await runAndWait(page);
     await expect(page.getByTestId("error-box")).toContainText("NameError");
     await openTutorTab(page);
