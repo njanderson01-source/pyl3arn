@@ -56,6 +56,17 @@ src/app/manifest.ts        Web app manifest (installable, icons in public/icons)
 src/proxy.ts               Per-request CSP nonces (page CSP + a much stricter CSP for the Python worker)
 ```
 
+## Visual design
+The theme is stark, dark-first and monochrome, written by hand in `src/app/globals.css`:
+- Near-black `#0A0A0A` background, `#F5F5F5` text, `#A1A1A1` secondary text, `#262626` hairlines.
+- 1px borders instead of shadows, 0–2px corners, no gradients.
+- Geist for the interface and Geist Mono for labels, numbers and code. Both are self-hosted through the `geist`
+  package, so the CSP stays intact.
+- One accent (`#4AA8FF` dark / `#0058CC` light) used only for focus rings and active states. Primary buttons are
+  white on black and invert on hover.
+- Light mode is the same system inverted. It follows the device setting unless the theme is set in Settings.
+- Every colour pair meets WCAG AA (checked by axe in `tests/e2e/a11y.spec.ts`, light and dark).
+
 ## Your data (local-first)
 
 - Progress, code, attempts, mastery, reviews, projects, settings and tutor chats are stored in **IndexedDB**
