@@ -64,11 +64,11 @@ describe("engine", () => {
 
   it("reset clears progress but keeps settings", () => {
     const s = emptyState();
-    E.setSettings(s, { theme: "dark" } as never);
+    E.setSettings(s, { theme: "light" } as never);
     attempt(s, true);
     E.resetProgress(s);
     expect(s.attempts).toHaveLength(0);
-    expect(s.settings).toMatchObject({ theme: "dark" });
+    expect(s.settings).toMatchObject({ theme: "light" });
   });
 
   it("builds a compact tutor context", () => {

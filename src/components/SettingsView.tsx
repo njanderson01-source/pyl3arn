@@ -21,7 +21,7 @@ export function SettingsView() {
         <h2 id="prefs">Preferences</h2>
         <label className="field"><span>Theme</span>
           <select value={settings.theme} onChange={(e) => update({ theme: e.target.value as ClientSettings["theme"] })} data-testid="theme">
-            <option value="system">Match my device</option><option value="light">Light</option><option value="dark">Dark</option>
+            <option value="dark">Dark (default)</option><option value="light">Light</option><option value="system">Match my device</option>
           </select></label>
         <label className="field"><span>Code font size: {settings.fontSize}px</span>
           <input type="range" min={12} max={24} value={settings.fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })} style={{ width: "100%" }} aria-label="Code font size" /></label>

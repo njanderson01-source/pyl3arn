@@ -9,7 +9,7 @@ import { getLesson } from "../../content/index";
 
 const PHASE = process.env.REDESIGN_SHOTS;
 const SCHEME = (process.env.REDESIGN_SCHEME ?? "dark") as "dark" | "light";
-const OUT = "/workspace/pytutor/screenshots/redesign";
+const OUT = process.env.REDESIGN_OUT ?? "/workspace/pytutor/screenshots/redesign";
 
 test("redesign screenshots", async ({ page }, info) => {
   test.skip(!PHASE || !["s25fe", "desktop"].includes(info.project.name), "on demand, S25 FE + desktop");

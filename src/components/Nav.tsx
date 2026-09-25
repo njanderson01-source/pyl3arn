@@ -3,12 +3,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "./AppProvider";
 
+// Thin 1.5px line icons (drawn here, no icon font or third-party assets).
+const I = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 const MAIN = [
-  { href: "/dashboard", label: "Home", icon: "⌂" },
-  { href: "/learn", label: "Learn", icon: "▤" },
-  { href: "/lab", label: "Code Lab", icon: "›_" },
-  { href: "/projects", label: "Projects", icon: "◆" },
-  { href: "/review", label: "Review", icon: "↻" },
+  { href: "/dashboard", label: "Home", icon: I("M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z") },
+  { href: "/learn", label: "Learn", icon: I("M5 5h14M5 10h14M5 15h9M5 20h6") },
+  { href: "/lab", label: "Code Lab", icon: I("m5 8 4 4-4 4M12 17h7") },
+  { href: "/projects", label: "Projects", icon: I("M4 7h16v12H4zM9 7V5h6v2") },
+  { href: "/review", label: "Review", icon: I("M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4") },
 ];
 const MORE = [
   { href: "/gym", label: "Debug Gym" },

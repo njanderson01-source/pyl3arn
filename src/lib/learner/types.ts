@@ -7,7 +7,7 @@ import { z } from "zod";
 export const STATE_VERSION = 1;
 
 export const SettingsSchema = z.object({
-  theme: z.enum(["system", "light", "dark"]).default("system"),
+  theme: z.enum(["system", "light", "dark"]).default("dark"),
   fontSize: z.number().int().min(12).max(24).default(15),
   extraKeys: z.boolean().default(true),
   reducedMotion: z.boolean().default(false),

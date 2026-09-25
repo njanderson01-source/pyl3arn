@@ -57,14 +57,16 @@ src/proxy.ts               Per-request CSP nonces (page CSP + a much stricter CS
 ```
 
 ## Visual design
-The theme is stark, dark-first and monochrome, written by hand in `src/app/globals.css`:
-- Near-black `#0A0A0A` background, `#F5F5F5` text, `#A1A1A1` secondary text, `#262626` hairlines.
-- 1px borders instead of shadows, 0–2px corners, no gradients.
-- Geist for the interface and Geist Mono for labels, numbers and code. Both are self-hosted through the `geist`
-  package, so the CSP stays intact.
-- One accent (`#4AA8FF` dark / `#0058CC` light) used only for focus rings and active states. Primary buttons are
-  white on black and invert on hover.
-- Light mode is the same system inverted. It follows the device setting unless the theme is set in Settings.
+The look follows terafab.ai (measured tokens in `../terafab-design-notes.md`), written by hand in `src/app/globals.css`:
+- Pure black `#000000` canvas, `#EDEDEE` text, `#FFFFFF` headings, `#939394` secondary text, `#868687` labels,
+  `#212121` / `#383838` hairlines. No accent colour: focus rings and active states are white.
+- Oversized light (300) Inter Tight headings with tight negative tracking; Inter for the interface; small
+  sentence-case grey labels. Geist Mono only for code and program output. All three are SIL OFL fonts,
+  self-hosted at build time via `next/font` (no runtime requests to Google, CSP intact).
+- Open sections separated by 1px hairlines instead of cards; ruled rows for lists. Buttons have 2px corners:
+  solid off-white primary, translucent-grey secondary.
+- 0.22s ease hovers and a small page "rise"; both off with reduced motion.
+- Dark is the default. Light (inverted) is an option in Settings, as is "Match my device".
 - Every colour pair meets WCAG AA (checked by axe in `tests/e2e/a11y.spec.ts`, light and dark).
 
 ## Your data (local-first)

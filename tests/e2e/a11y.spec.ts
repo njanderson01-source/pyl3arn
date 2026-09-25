@@ -14,8 +14,11 @@ test("no serious/critical axe violations on the main screens (light + dark)", as
   };
   for (const u of ["/", "/onboarding"]) { await page.goto(u); await page.waitForLoadState("networkidle"); await scan(u); }
   await onboardFast(page);
+  // Dark is the default theme; light is an opt-in setting ("Match my device" follows the OS). Scan both.
   for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/settings");
+    await page.getByTestId("theme").selectOption(scheme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
     for (const u of pages) {
       await page.goto(u);
       await page.waitForLoadState("networkidle");
