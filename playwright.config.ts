@@ -15,7 +15,7 @@ process.env.E2E_TUTOR_TOKEN_SECRET ??= randomBytes(32).toString("base64url");
 export default defineConfig({
   testDir: "tests/e2e",
   // Against a deployed site only the live acceptance test and screenshots make sense (the rest needs the local stub).
-  testMatch: remote ? /(live|screenshots)\.spec\.ts$/ : /.*\.spec\.ts$/,
+  testMatch: remote ? /(live|screenshots|edge)\.spec\.ts$/ : /.*\.spec\.ts$/,
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
