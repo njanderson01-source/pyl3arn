@@ -43,6 +43,11 @@ export async function parseBackup(text: string): Promise<{ state: LearnerState; 
   if (b.format !== BACKUP_FORMAT) throw new BackupError("not_backup", "That file isn't a Python for AI Tutor backup.");
   if (typeof b.formatVersion !== "number" || b.formatVersion > BACKUP_FORMAT_VERSION) throw new BackupError("too_new", "This backup was made by a newer version of the app. Update the app, then try again.");
   if (!b.state || typeof b.state !== "object") throw new BackupError("no_state", "The backup has no learner data in it.");
+  // stateVersion decides whether the checksum applies, so it must be present and known (otherwise deleting it
+  // would silently skip the integrity check).
+  if (typeof b.stateVersion !== "number" || !Number.isInteger(b.stateVersion) || b.stateVersion < 1 || b.stateVersion > STATE_VERSION) {
+    throw new BackupError("invalid", "The backup's data is damaged or incompatible (unknown data version).");
+  }
   let state: LearnerState;
   try { state = migrateState(b.state); } catch (e) {
     throw new BackupError(e instanceof StateError ? e.code : "invalid", `The backup's data is damaged or incompatible. ${e instanceof Error ? e.message : ""}`.trim());

@@ -150,6 +150,12 @@ describe("provider order", () => {
     expect(a.data.servedBy).toBe("kimi");
     expect(seen.some((s) => s.which === "gateway")).toBe(false);
   });
+  it("fails closed: skips the gateway when its credit balance can't be read (audit fix)", async () => {
+    credits = { status: 500, body: {} };
+    const a = await ask();
+    expect(a.data.servedBy).toBe("kimi");
+    expect(seen.some((s) => s.which === "gateway")).toBe(false);
+  });
   it("uses the Kimi Code provider when explicitly selected", async () => {
     configure({ TUTOR_PROVIDERS: "kimi", KIMI_API_KEY: "kimi-test", KIMI_BASE_URL: `${base}/kimi/v1` });
     expect((await ask()).data.servedBy).toBe("kimi");
@@ -206,6 +212,35 @@ describe("abuse controls", () => {
     expect((await ask({ contextKey: "../../etc" })).status).toBe(400);
     expect((await ask({ mode: "free", message: "  " })).status).toBe(400);
     expect(seen.filter((s) => s.which !== "credits")).toHaveLength(0);
+  });
+});
+
+describe("body size cap (audit fix)", () => {
+  const streamed = (chunks: string[]) => new NextRequest("http://localhost:3000/api/tutor", {
+    method: "POST",
+    headers: { host: "localhost:3000", "x-real-ip": "9.9.9.9", authorization: `Bearer ${token()}`, "content-type": "application/json", origin: "http://localhost:3000", "sec-fetch-site": "same-origin" },
+    body: new ReadableStream({ start(c) { for (const ch of chunks) c.enqueue(new TextEncoder().encode(ch)); c.close(); } }),
+    duplex: "half", // Node's fetch needs duplex for streamed bodies
+  } as ConstructorParameters<typeof NextRequest>[1]);
+  it("rejects a chunked body with no Content-Length once it passes 64 KB, without calling a provider", async () => {
+    configure(both());
+    const res = await tutorRoute.POST(streamed(['{"mode":"hint","code":"', ...Array.from({ length: 20 }, () => "x".repeat(8192)), '"}']));
+    expect(res.status).toBe(413);
+    expect(seen.filter((s) => s.which !== "credits")).toHaveLength(0);
+  });
+  it("counts bytes, not characters (multi-byte text can't slip past the cap)", async () => {
+    configure(both());
+    const res = await ask({ code: "€".repeat(30_000) }); // 30k chars but 90 KB of UTF-8
+    expect(res.status).toBe(413);
+  });
+  it("rejects invalid UTF-8 as bad JSON", async () => {
+    configure(both());
+    const r = new NextRequest("http://localhost:3000/api/tutor", {
+      method: "POST",
+      headers: { host: "localhost:3000", "x-real-ip": "9.9.9.8", authorization: `Bearer ${token()}`, "content-type": "application/json", "sec-fetch-site": "same-origin" },
+      body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
+    });
+    expect((await tutorRoute.POST(r)).status).toBe(400);
   });
 });
 

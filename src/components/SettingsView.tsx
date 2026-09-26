@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useApp, type ClientSettings } from "./AppProvider";
-import { backupFileName, BackupError, parseBackup, type BackupSummary } from "@/lib/learner/backup";
+import { backupFileName, BackupError, MAX_BACKUP_BYTES, parseBackup, type BackupSummary } from "@/lib/learner/backup";
 import { requestPersistence, storageEstimate } from "@/lib/learner/storage";
 import { resetProgress } from "@/lib/learner/engine";
 import type { LearnerState } from "@/lib/learner/types";
@@ -72,6 +72,8 @@ function StorageAndBackup() {
     setMsg(null); setPending(null);
     if (!file) return;
     try {
+      // Check the size before reading so a huge (wrong) file can't exhaust the tab's memory.
+      if (file.size > MAX_BACKUP_BYTES) throw new BackupError("too_large", "That file is too large to be a backup from this app.");
       const text = await file.text();
       const parsed = await parseBackup(text);
       setPending({ ...parsed, name: file.name });

@@ -32,11 +32,33 @@ export function checkSameOrigin(req: NextRequest) {
   if (!ct.toLowerCase().startsWith("application/json")) throw new HttpError(415, "json_required", "Requests must be JSON.");
 }
 
-export async function readJson(req: NextRequest, maxBytes: number) {
+/**
+ * Reads a JSON body with a hard byte cap. The body is streamed and reading stops as soon as the cap
+ * is exceeded, so a missing/understated Content-Length (chunked upload) can't make us buffer more.
+ */
+export async function readJson(req: Request, maxBytes: number) {
   const len = Number(req.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new HttpError(413, "too_large", "Request too large.");
-  const text = await req.text();
-  if (text.length > maxBytes) throw new HttpError(413, "too_large", "Request too large.");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (req.body) {
+    const reader = req.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new HttpError(413, "too_large", "Request too large.");
+      }
+      chunks.push(value);
+    }
+  }
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { throw new HttpError(400, "bad_json", "Invalid JSON."); }
   try { return JSON.parse(text) as unknown; } catch { throw new HttpError(400, "bad_json", "Invalid JSON."); }
 }
 

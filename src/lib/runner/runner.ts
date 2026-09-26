@@ -1,7 +1,7 @@
 "use client";
 import { PYODIDE_VERSION } from "./pyodide-version";
 /** Bump when public/py/*.py or the worker protocol changes, so browsers fetch fresh copies. */
-const RUNNER_REV = 2;
+const RUNNER_REV = 3;
 
 export interface PyError { type: string; message: string; line: number | null; traceback: string }
 export interface RunResult { output: string; error: PyError | null; truncated: boolean; stopped?: boolean; timedOut?: boolean; ms: number }
@@ -66,9 +66,13 @@ class PythonRunner {
     this.pending.delete(m.id);
     if (this.pending.size === 0 && this.state === "running") this.set("ready");
     const ms = Math.round(performance.now() - p.started);
-    if (m.type === "done") p.resolve({ output: p.output, error: m.error ?? null, truncated: !!m.truncated, ms });
-    else if (m.type === "graded") p.resolve(m.result ? { ...m.result, ms } : { output: "", error: m.error ?? { type: "InternalError", message: "Grading failed.", line: null, traceback: "" }, truncated: false, results: [], ms });
+    const internal = (m.type === "done" || m.type === "graded") && m.error?.type === "InternalError";
+    const err = internal ? { type: "InternalError", message: "The Python sandbox hit an internal problem (a program may have changed part of Python itself), so it was restarted. Run your code again.", line: null, traceback: "" } : m.error ?? null;
+    if (m.type === "done") p.resolve({ output: p.output, error: err, truncated: !!m.truncated, ms });
+    else if (m.type === "graded") p.resolve(m.result ? { ...m.result, ms } : { output: "", error: err ?? { type: "InternalError", message: "Grading failed.", line: null, traceback: "" }, truncated: false, results: [], ms });
     else p.resolve(m);
+    // Never keep using an interpreter whose sandbox layer failed: start a fresh one for the next run.
+    if (internal) { this.worker?.terminate(); this.worker = null; this.readyPromise = null; this.set("idle"); void this.ensure().catch(() => {}); }
   }
 
   private settleAll(error: PyError, flags: Partial<RunResult> = {}) {

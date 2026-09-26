@@ -3,11 +3,11 @@ import { Fragment, type ReactNode } from "react";
 /**
  * Tiny, safe Markdown renderer for curriculum and tutor text. It builds React elements directly
  * (never dangerouslySetInnerHTML), so model or content text can't inject HTML.
- * Supports: headings, paragraphs, ~~~/``` fences, lists, tables, blockquotes, **bold**, *italic*, `code`, [links](https://...).
+ * Supports: headings, paragraphs, ~~~/``` fences, lists, tables, blockquotes, **bold**, *italic*, `code`, [links](https://... or same-site /paths; protocol-relative // links are not linked).
  */
 function inline(text: string, key = "i"): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\))/g;
+  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+|\/(?![\/\\])[^)\s]*)\))/g;
   let last = 0, m: RegExpExecArray | null, n = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
@@ -27,7 +27,10 @@ function inline(text: string, key = "i"): ReactNode[] {
   return out;
 }
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/** Blockquotes nest by recursion; cap it so hostile text (e.g. 10k ">" characters) can't blow the stack. */
+const MAX_QUOTE_DEPTH = 5;
+
+export function Markdown({ text, className, depth = 0 }: { text: string; className?: string; depth?: number }) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0, b = 0;
@@ -69,7 +72,11 @@ export function Markdown({ text, className }: { text: string; className?: string
     if (/^\s*>/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ""));
-      blocks.push(<blockquote key={b++}><Markdown text={body.join("\n")} /></blockquote>);
+      blocks.push(
+        <blockquote key={b++}>
+          {depth < MAX_QUOTE_DEPTH ? <Markdown text={body.join("\n")} depth={depth + 1} /> : <p>{body.join(" ")}</p>}
+        </blockquote>,
+      );
       continue;
     }
     const listRe = /^\s*([-*]|\d+[.)])\s+(.*)$/;

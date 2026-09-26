@@ -81,11 +81,6 @@ export function CodeLab(props: Props) {
   const showArgs = props.argv !== undefined || /\bsys\.argv\b|\bargparse\b/.test(code);
   const argv = showArgs ? splitArgs(argsText) : props.argv;
 
-  useEffect(() => {
-    if (props.appendRequest) onChange((latest.current.code.replace(/\s*$/, "\n") + "\n" + props.appendRequest.text).replace(/^\n+/, ""));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.appendRequest?.id]);
-
   const onCodeChangeRef = useRef(props.onCodeChange);
   onCodeChangeRef.current = props.onCodeChange;
   useEffect(() => { onCodeChangeRef.current?.(code); }, [code]);
@@ -107,6 +102,11 @@ export function CodeLab(props: Props) {
     saveTimer.current = setTimeout(save, 800);
   };
   useEffect(() => () => { if (saveTimer.current) { clearTimeout(saveTimer.current); save(); } }, [save]);
+
+  useEffect(() => {
+    if (props.appendRequest) onChange((latest.current.code.replace(/\s*$/, "\n") + "\n" + props.appendRequest.text).replace(/^\n+/, ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.appendRequest?.id]);
 
   const run = async () => {
     setBusy("run"); setOutput(""); setError(null); setGrade(null); setRunInfo(""); setTab("output");

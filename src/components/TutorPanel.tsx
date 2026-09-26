@@ -125,6 +125,7 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot, task }: { c
         </>
       )}
       {err && <p className="error-text" role="alert">{err}</p>}
+      {err && !status && <button className="btn btn-ghost btn-sm" data-testid="tutor-retry" onClick={() => void load()}>Try again</button>}
       {(!status || status.state === "ready" || status.state === "locked") && grok(false)}
     </div>
   );

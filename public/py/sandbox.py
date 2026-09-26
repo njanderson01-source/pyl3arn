@@ -117,10 +117,61 @@ _saved_recursion = sys.getrecursionlimit()
 _practice_sources = {}
 
 
+_module_snapshot = {}
+_main_snapshot = {}
+_sys_snapshot = {}
+
+
 def _snapshot():
+    """Remember the pristine interpreter so every run starts from it, even if the previous program
+    monkeypatched a standard-library module (e.g. `json.dumps = ...` or `del os.listdir`)."""
     global _baseline_modules, _saved_builtins
     _baseline_modules = set(sys.modules)
     _saved_builtins = dict(builtins.__dict__)
+    _module_snapshot.clear()
+    for name, mod in list(sys.modules.items()):
+        if mod is None or name in ("__main__", "sys", "builtins"):
+            continue
+        try:
+            _module_snapshot[name] = (mod, dict(mod.__dict__))
+        except Exception:  # pragma: no cover - exotic module objects
+            pass
+    main = sys.modules.get("__main__")
+    if main is not None:
+        _main_snapshot.clear()
+        _main_snapshot.update({k: v for k, v in main.__dict__.items() if callable(v) or isinstance(v, type(sys))})
+    _sys_snapshot.clear()
+    _sys_snapshot.update({"meta_path": list(sys.meta_path), "path_hooks": list(sys.path_hooks), "path": list(sys.path),
+                          "displayhook": sys.displayhook, "excepthook": sys.excepthook})
+
+
+def _restore_modules(include_path=True):
+    """Undo changes a program made to already-loaded modules (only attributes that differ are touched)."""
+    for name, (mod, saved) in _module_snapshot.items():
+        d = mod.__dict__
+        for k, v in saved.items():
+            if d.get(k, _MISSING) is not v:
+                try:
+                    d[k] = v
+                except Exception:  # pragma: no cover
+                    pass
+        if sys.modules.get(name) is not mod:
+            sys.modules[name] = mod
+    main = sys.modules.get("__main__")
+    if main is not None:
+        for k, v in _main_snapshot.items():
+            if main.__dict__.get(k, _MISSING) is not v:
+                main.__dict__[k] = v
+    if _sys_snapshot:
+        sys.meta_path[:] = _sys_snapshot["meta_path"]
+        sys.path_hooks[:] = _sys_snapshot["path_hooks"]
+        if include_path:
+            sys.path[:] = _sys_snapshot["path"]
+        sys.displayhook = _sys_snapshot["displayhook"]
+        sys.excepthook = _sys_snapshot["excepthook"]
+
+
+_MISSING = object()
 
 
 def _clear_dir(path):
@@ -150,6 +201,7 @@ def _reset_environment(files):
     if _saved_builtins is not None:
         builtins.__dict__.clear()
         builtins.__dict__.update(_saved_builtins)
+    _restore_modules()
     sys.setrecursionlimit(_saved_recursion)
     sys.stdout, sys.stderr, sys.stdin = sys.__stdout__, sys.__stderr__, sys.__stdin__
     if _baseline_modules is not None:
@@ -265,6 +317,7 @@ def _execute(code, stdin_text, emit, cap=MAX_OUTPUT_CHARS, echo_input=False, arg
         sys.stdout, sys.stderr, sys.stdin = old
         sys.argv = old_argv
         builtins.input = old_input
+        _restore_modules(include_path=False)
     return ns, error, state
 
 

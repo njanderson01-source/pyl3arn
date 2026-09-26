@@ -43,6 +43,25 @@ describe("sandbox runtime", () => {
     expect(r.output).toBe("Ada Lovelace\n");
     expect(r.error?.type).toBe("ConnectionError");
   });
+  it("a program that monkeypatches standard-library modules can't break later runs (audit finding)", () => {
+    for (const evil of [
+      "import json\njson.dumps = lambda *a, **k: 'x'\njson.loads = None",
+      "import os\nos.listdir = None\ndel os.makedirs",
+      "import traceback\ntraceback.TracebackException = None",
+      "import sys\nsys.meta_path.clear()\nsys.path.clear()",
+      "import __main__\n__main__._execute = None",
+    ]) {
+      sb.run(evil);
+      const r = sb.run("import json, os\nprint(json.dumps({'a': 1}), os.path.basename('/x/y.txt'))\n1/0");
+      expect(r.output, evil).toBe('{"a": 1} y.txt\n');
+      expect(r.error?.type, evil).toBe("ZeroDivisionError");
+      expect(sb.run("import js").error?.type, evil).toBe("ImportError");
+    }
+    // grading still works (and isn't fooled) after a patched run
+    sb.run("import json\njson.dumps = lambda *a, **k: '{}'");
+    const g = sb.grade("x = 1", [{ id: "t", name: "x is 2", code: "check_equal(get_variable('x'), 2)" }]);
+    expect(g.results[0].passed).toBe(false);
+  });
   it("recursion limit is restored between runs", () => {
     sb.run("import sys\nsys.setrecursionlimit(50)");
     expect(sb.run("import sys\nprint(sys.getrecursionlimit() > 100)").output).toBe("True\n");

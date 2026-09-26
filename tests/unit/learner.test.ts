@@ -110,6 +110,36 @@ describe("backup", () => {
     expect(await code(JSON.stringify({ ...good, state: { ...good.state, attempts: "x" } }))).not.toBe("ok");
     expect(await code(JSON.stringify({ ...good, state: undefined }))).toBe("no_state");
   });
+  it("hostile backups with a recomputed checksum can't bypass validation or crash the app (audit)", async () => {
+    const { createHash } = await import("node:crypto");
+    const forge = (state: object, extra: object = {}) => JSON.stringify({ ...good0, ...extra, state, sha256: createHash("sha256").update(JSON.stringify(state)).digest("hex") });
+    const s = emptyState(); attempt(s, true);
+    const good0 = await makeBackup(s);
+    const code = async (text: string) => { try { await parseBackup(text); return "ok"; } catch (e) { return e instanceof BackupError ? e.code : "other"; } };
+    // Removing stateVersion used to skip the integrity check entirely.
+    const noVersion: Partial<typeof good0> = { ...good0 };
+    delete noVersion.stateVersion;
+    expect(await code(JSON.stringify({ ...noVersion, state: { ...good0.state, onboarded: !good0.state.onboarded } }))).toBe("invalid");
+    expect(await code(JSON.stringify({ ...good0, stateVersion: 0 }))).toBe("invalid");
+    // Wrong types are rejected even with a matching checksum.
+    expect(await code(forge({ ...good0.state, attempts: [{ itemId: 5 }] }))).not.toBe("ok");
+    expect(await code(forge({ ...good0.state, settings: { ...good0.state.settings, tutorEnabled: "yes" } }))).not.toBe("ok");
+    // Prototype-pollution keys don't pollute anything.
+    await parseBackup(forge(JSON.parse(JSON.stringify(good0.state).replace('"lessons":{', '"lessons":{"__proto__":{"polluted":1},'))) ).catch(() => null);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    // Unknown lesson/item/concept ids from a hand-made file: accepted as data, but the dashboard and review queue don't crash on them.
+    const odd = JSON.parse(JSON.stringify(good0.state));
+    odd.lessons["no-such-lesson"] = { status: "completed", step: "check", startedAt: 1, updatedAt: 1, completedAt: 1 };
+    odd.reviews = [...(odd.reviews ?? [])];
+    const r = await parseBackup(forge(odd)).then((x) => x.state, () => null);
+    if (r) {
+      expect(() => E.dashboard(r, catalog)).not.toThrow();
+      expect(() => E.reviewQueue(r, catalog)).not.toThrow();
+      expect(() => E.masteryList(r, catalog)).not.toThrow();
+    }
+    // Oversized text is refused before parsing.
+    expect(await code(" ".repeat(25 * 1024 * 1024 + 1))).toBe("too_large");
+  });
 });
 
 describe("repository", () => {

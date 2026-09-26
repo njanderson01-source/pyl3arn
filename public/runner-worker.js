@@ -5,7 +5,7 @@
 //  1. This worker's own Content-Security-Policy (sent by proxy.ts) only allows connections to /pyodide/ and /py/.
 //  2. After start-up, every network-capable API is deleted from the worker global scope.
 //  3. Python-side, js/pyodide bridge modules are blocked from import.
-// Workers have no access to document.cookie, and the session cookie is httpOnly anyway.
+// Workers have no access to document.cookie (and the app sets no cookies at all).
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = /^[0-9.]+$/.test(params.get("v") || "") ? params.get("v") : null;

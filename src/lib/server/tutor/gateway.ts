@@ -54,8 +54,9 @@ export class GatewayProvider implements TutorProvider {
   async precheck() {
     const min = Number(process.env.TUTOR_GATEWAY_MIN_BALANCE_USD ?? 1);
     const b = await this.balance();
-    // If the balance can't be read we still allow the call: without purchased credits the gateway itself refuses at $0.
-    if (b !== null && b < min) throw new ProviderError("budget", `AI Gateway credit is below the $${min} reserve.`);
+    // Fail closed (spec v2: $0 cost): if the balance can't be read we don't call the gateway at all.
+    if (b === null) throw new ProviderError("budget", "AI Gateway credit balance is unavailable; skipping the gateway.");
+    if (b < min) throw new ProviderError("budget", `AI Gateway credit is below the $${min} reserve.`);
   }
 
   async complete(req: CompletionRequest) {
