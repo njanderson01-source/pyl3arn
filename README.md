@@ -31,6 +31,8 @@ CONTENT_STRICT=1 npm run test:content     # runs every lesson/review/drill/proje
 npx playwright install chrome             # once (the config uses channel "chrome")
 npm run build && npm run test:e2e         # Playwright: desktop, Pixel 7, Galaxy S25 FE (412×915) and Yoga C930 (1280×720 touch)
 BASE_URL=https://<deployment> npx playwright test tests/e2e/live.spec.ts   # checks against a deployed site
+BASE_URL=https://<deployment> npx playwright test tests/e2e/ai-terms.spec.ts --project=desktop --project=s25fe
+SCREENSHOTS=1 npx playwright test tests/e2e/ai-terms.spec.ts --project=s25fe -g "capture"   # AI Terms screenshots
 ```
 
 Locally, Playwright starts `next start` plus a **stub** server (`tests/e2e/tutor-stub.mjs`) that stands in for
@@ -40,6 +42,7 @@ the AI Gateway (chat and `/v1/credits`) and for Kimi. Local e2e tests never call
 
 ```
 content/                   Curriculum as data: 7 stages, 35 concepts, 30 lessons, 7 projects, review items, drills, diagnostic
+content/glossary/          AI Terms glossary as data (separate from the curriculum): terms-*.ts per category, schema.ts, index.ts
 src/lib/learner/           Everything about the learner, running in the browser:
   types.ts                 versioned, zod-validated LearnerState + migrations
   engine.ts                pure functions: attempts, hint gating, mastery, review scheduling, projects, dashboard
@@ -47,6 +50,7 @@ src/lib/learner/           Everything about the learner, running in the browser:
   storage.ts               IndexedDB → localStorage → memory backends, with failure classification
   repository.ts            the only reader/writer: load/migrate, debounced atomic saves, retry, cross-tab sync
   backup.ts                versioned JSON backups with sha256 integrity check
+  terms.ts                 AI Terms flashcards: Leitner spaced repetition, session picking, real counts
 src/components/            UI (CodeLab, LessonView, ProjectView, TutorPanel, SettingsView, …), hand-written CSS
 src/lib/runner/ + public/runner-worker.js + public/py/   Pyodide worker, grading harness, practice modules
 src/lib/server/            Server-only: tutor providers, limits, request validation
@@ -55,6 +59,29 @@ src/app/api/health         Liveness (booleans only)
 src/app/manifest.ts        Web app manifest (installable, icons in public/icons)
 src/proxy.ts               Per-request CSP nonces (page CSP + a much stricter CSP for the Python worker)
 ```
+
+## AI Terms (glossary + recall practice)
+
+A reference and practice section at `/terms` ("AI Terms" in the top nav, "Terms" in the phone's bottom nav). It is
+separate from the curriculum: it doesn't change lessons, their order or the 12-part structure.
+
+- **Content** lives in `content/glossary/terms-*.ts` (one file per category: models, prompts, evaluation, systems,
+  code). Each term has a plain-English definition, an example (often a Python snippet), "why it matters for AI
+  evaluation", related terms, `aliases` (true synonyms, shown as "Also called") and `keywords` (search-only, never
+  shown). Edit the data only; `tests/unit/glossary.test.ts` checks every field, duplicates, related links, and runs
+  every snippet through real CPython (Pyodide) for syntax, plus the output of the self-contained ones.
+  **Never rename a term id**: practice progress is keyed by it.
+- **Browse**: search (matches names, synonyms, keywords and definitions; "kv cache" = "KV-cache"), a category
+  filter, and a detail page per term with an **Ask Grok** button (same handoff as lessons, with a term-specific prompt
+  that also asks Grok to check the definition).
+- **Practice**: flashcards in sessions of 10 (due cards first, then new ones round-robin across categories). Tap
+  "Show answer", then "Got it" or "Not yet". Missed cards get one second look at the end. "Got it" schedules the card
+  1, 3, 7, 14, then 30 days later (local calendar days); "Not yet" makes it due again. **Learned** = remembered on two
+  different days in a row (box 2+). Every answer is saved right away in the learner state (`state.terms`), so it is in
+  IndexedDB, in backups (the restore dialog shows "N AI terms practised") and is cleared by Reset. The field is
+  optional, so older states and backups still load and their checksums still verify.
+- **Markdown**: the whole glossary is served at `/ai-terms.md`, copied by "Copy all as Markdown", and written to
+  `../AI-TERMS.md` by `npm run terms:md`.
 
 ## Visual design
 The look follows terafab.ai (measured tokens in `../terafab-design-notes.md`), written by hand in `src/app/globals.css`:
@@ -71,7 +98,7 @@ The look follows terafab.ai (measured tokens in `../terafab-design-notes.md`), w
 
 ## Your data (local-first)
 
-- Progress, code, attempts, mastery, reviews, projects, settings and tutor chats are stored in **IndexedDB**
+- Progress, code, attempts, mastery, reviews, projects, AI Terms practice, settings and tutor chats are stored in **IndexedDB**
   in this browser. If IndexedDB is blocked it falls back to localStorage. If both are blocked (some private modes)
   it keeps the data in memory and shows a clear warning that closing the tab will lose it.
 - The app calls `navigator.storage.persist()` so the browser won't evict the data under storage pressure.

@@ -369,6 +369,7 @@ export function appendTutor(s: LearnerState, key: string, msgs: Omit<TutorMessag
 export function resetProgress(s: LearnerState) {
   const fresh = emptyState();
   Object.assign(s, fresh, { settings: s.settings, createdAt: s.createdAt });
+  delete s.terms; // AI Terms practice is progress too
 }
 
 // ---------- dashboard ----------

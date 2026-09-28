@@ -81,3 +81,29 @@ export function grokLink(full: string, compact: string) {
   }
   return { url: GROK_HOME, prefilled: false, prefilledCompact: false };
 }
+
+/** "Ask Grok" for an AI Terms card: asks for a deeper, beginner-level explanation and a check of the app's definition. */
+export interface GrokTermInput { term: string; aliases: string[]; categoryTitle: string; definition: string; example: string; code?: string; whyEval: string; relatedTerms: string[] }
+export function buildTermGrokPrompt(t: GrokTermInput, compact = false) {
+  const lines: string[] = [];
+  lines.push("I'm a career-changer and a beginner in AI and computer science. I'm studying AI vocabulary because I want to work as an AI systems evaluator. I learn best from plain English, worked examples and recall practice.");
+  lines.push("");
+  lines.push(`Please explain the term "${t.term}" in more depth:`);
+  lines.push("1. Explain it simply, with an everyday analogy.");
+  lines.push("2. Walk me through one concrete worked example (a short Python snippet if it helps).");
+  lines.push("3. Tell me where it shows up in AI evaluation work.");
+  lines.push("4. Check my study app's definition below. If anything is wrong, outdated or oversimplified, say so plainly.");
+  lines.push("5. End with 2 short recall questions for me, and wait for my answers before revealing them.");
+  lines.push("Keep it short and beginner-friendly.");
+  lines.push("");
+  lines.push(`## What my study app says (${t.categoryTitle})`);
+  if (t.aliases.length && !compact) lines.push(`Also called: ${t.aliases.join(", ")}`);
+  lines.push(`Definition: ${clip(t.definition, 600)}`);
+  if (!compact) {
+    lines.push(`Example: ${clip(t.example, 600)}`);
+    if (t.code) lines.push(fence("python", clip(t.code, 1200)));
+  }
+  lines.push(`Why it matters for AI evaluation: ${clip(t.whyEval, 400)}`);
+  if (t.relatedTerms.length) lines.push(`Related terms: ${t.relatedTerms.join(", ")}`);
+  return redactSecrets(lines.join("\n"));
+}

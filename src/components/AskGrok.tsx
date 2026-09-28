@@ -9,7 +9,13 @@ import { getTutorToken } from "@/lib/tutorToken";
  * access code and when the in-app tutor is unavailable. Copies the prompt; if the Clipboard API fails (common
  * on some Android browsers) it shows the prompt in a read-only box with "Select all".
  */
-export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false }: { itemId?: string; lessonId?: string; task?: GrokTask; snapshot: () => GrokSnapshot; recommended?: boolean }) {
+export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false, prompt: customPrompt, blurb }: {
+  itemId?: string; lessonId?: string; task?: GrokTask; snapshot?: () => GrokSnapshot; recommended?: boolean;
+  /** Builds a non-lesson prompt instead (e.g. an AI Terms card). Called with compact=true for the shorter URL version. */
+  prompt?: (compact: boolean) => string;
+  /** Replaces the one-line explanation next to the button. */
+  blurb?: string;
+}) {
   const { state, catalog } = useApp();
   const [prompt, setPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState<"yes" | "no" | "manual" | null>(null);
@@ -18,11 +24,15 @@ export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false 
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   const go = () => {
-    const snap = snapshot();
-    const args = { state, catalog, itemId, lessonId, task, snap };
     const token = getTutorToken();
-    const full = redactSecrets(buildGrokPrompt(args), [token]);
-    const compact = redactSecrets(buildGrokPrompt({ ...args, compact: true }), [token]);
+    let rawFull: string, rawCompact: string;
+    if (customPrompt) { rawFull = customPrompt(false); rawCompact = customPrompt(true); }
+    else {
+      const args = { state, catalog, itemId, lessonId, task, snap: snapshot?.() ?? {} };
+      rawFull = buildGrokPrompt(args); rawCompact = buildGrokPrompt({ ...args, compact: true });
+    }
+    const full = redactSecrets(rawFull, [token]);
+    const compact = redactSecrets(rawCompact, [token]);
     const link = grokLink(full, compact);
     // Open synchronously inside the tap so popup blockers allow it.
     window.open(link.url, "_blank", "noopener,noreferrer");
@@ -45,7 +55,7 @@ export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false 
     <div className={`askgrok ${recommended ? "askgrok-rec" : ""}`} data-testid="ask-grok">
       <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
         <button type="button" className={`btn ${recommended ? "" : "btn-ghost"} btn-sm`} onClick={go} data-testid="ask-grok-btn">Ask Grok ↗</button>
-        <span className="small muted">{recommended ? "Recommended: continue with Grok. Your code, error and lesson go into a ready-made tutoring prompt." : "Copies a tutoring prompt with your code, error and lesson, then opens grok.com."}</span>
+        <span className="small muted">{blurb ?? (recommended ? "Recommended: continue with Grok. Your code, error and lesson go into a ready-made tutoring prompt." : "Copies a tutoring prompt with your code, error and lesson, then opens grok.com.")}</span>
       </div>
       {prompt && (
         <div className="stack" style={{ marginTop: 8 }} data-testid="ask-grok-result">

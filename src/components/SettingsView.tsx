@@ -120,7 +120,7 @@ function StorageAndBackup() {
       {pending && (
         <div className="confirm card" role="alertdialog" aria-labelledby="restore-h" data-testid="restore-confirm">
           <h4 id="restore-h">Replace your current progress?</h4>
-          <p className="small">Backup <strong>{pending.name}</strong>{pending.exportedAt ? ` from ${new Date(pending.exportedAt).toLocaleString()}` : ""}: {pending.summary.lessonsCompleted} lessons completed, {pending.summary.lessonsStarted} started, {pending.summary.attempts} attempts, {pending.summary.projects} projects, {pending.summary.codeFiles} saved code files.</p>
+          <p className="small">Backup <strong>{pending.name}</strong>{pending.exportedAt ? ` from ${new Date(pending.exportedAt).toLocaleString()}` : ""}: {pending.summary.lessonsCompleted} lessons completed, {pending.summary.lessonsStarted} started, {pending.summary.attempts} attempts, {pending.summary.projects} projects, {pending.summary.codeFiles} saved code files, {pending.summary.termsPractised} AI terms practised.</p>
           <p className="small">Everything currently in this browser will be replaced. Tip: download a backup of the current data first.</p>
           <div className="row">
             <button className="btn danger" disabled={busy} onClick={confirmRestore} data-testid="restore-yes">{busy ? "Restoring…" : "Replace with backup"}</button>

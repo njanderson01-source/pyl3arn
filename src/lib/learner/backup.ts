@@ -58,8 +58,8 @@ export async function parseBackup(text: string): Promise<{ state: LearnerState; 
   return { state, exportedAt: String(b.exportedAt ?? ""), summary: summarize(state) };
 }
 
-export interface BackupSummary { lessonsCompleted: number; lessonsStarted: number; attempts: number; projects: number; codeFiles: number }
+export interface BackupSummary { lessonsCompleted: number; lessonsStarted: number; attempts: number; projects: number; codeFiles: number; termsPractised: number }
 export function summarize(s: LearnerState): BackupSummary {
   const lessons = Object.values(s.lessons);
-  return { lessonsCompleted: lessons.filter((l) => l.status === "completed").length, lessonsStarted: lessons.length, attempts: s.attempts.length, projects: Object.keys(s.projects).length, codeFiles: Object.keys(s.code).length };
+  return { lessonsCompleted: lessons.filter((l) => l.status === "completed").length, lessonsStarted: lessons.length, attempts: s.attempts.length, projects: Object.keys(s.projects).length, codeFiles: Object.keys(s.code).length, termsPractised: Object.keys(s.terms ?? {}).length };
 }

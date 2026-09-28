@@ -323,3 +323,37 @@ details.reveal summary::marker { color: var(--muted); }
 .askgrok { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
 .askgrok-rec { border-top: 0; padding-top: 4px; margin-top: 8px; }
 .askgrok-text { width: 100%; font-family: var(--font-mono); font-size: 14px; border: 1px solid var(--control); border-radius: var(--radius-sm); padding: 8px; background: var(--bg); color: var(--text); }
+
+/* AI Terms (glossary + flashcards): reuses the ruled-row / hairline system above. */
+input[type="search"] { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--control); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 44px; transition: border-color .22s var(--ease); -webkit-appearance: none; appearance: none; }
+.terms-sub { font-family: var(--font-display); font-weight: 300; font-size: 1.2rem; letter-spacing: -0.02em; line-height: 1.35; color: var(--soft); margin: 0; max-width: 40ch; }
+.term-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
+.term-stats dt { font-size: .75rem; font-weight: 500; letter-spacing: .02em; color: var(--faint); }
+.term-stats dd { margin: 0; }
+.term-cats .chip[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); }
+.term-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 4px -20px 8px; padding: 0 20px; }
+@media (min-width: 720px) { .term-cats { flex-wrap: wrap; margin: 4px 0 8px; padding: 0; } }
+.term-cats .chip { flex: none; }
+.term-list { list-style: none; padding: 0; margin: 0; }
+.term-row { width: 100%; gap: 10px; }
+.term-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.term-row-name { color: var(--heading); font-weight: 500; }
+.term-row-def { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.term-row-arrow { color: var(--muted); font-size: 1.2rem; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: .875rem; }
+.back-link:hover { color: var(--heading); }
+.term-def { font-size: 1.08rem; line-height: 1.55; color: var(--text); }
+.term-related { list-style: none; padding: 0; margin: 0; }
+.term-related .chip { display: inline-flex; align-items: center; text-decoration: none; }
+.term-detail .md-code { white-space: pre; }
+.flashcard { border-top: 1px solid var(--border); padding-top: 20px; }
+.fc-term { font-size: 2.6rem; margin: 10px 0 14px; overflow-wrap: anywhere; }
+.fc-term:focus { outline: none; }
+.fc-answer { border-left: 1px solid var(--control); padding: 2px 0 2px 14px; margin: 0 0 16px; }
+.fc-answer:focus { outline: none; }
+.fc-answer p:last-child { margin-bottom: 0; }
+.fc-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fc-btn { min-height: 56px; font-size: 1rem; }
+/* Top nav has 9 links since "AI Terms" was added: keep labels on one line and tighten the gap on small desktops. */
+.topnav a { white-space: nowrap; }
+@media (min-width: 960px) and (max-width: 1140px) { .topnav { gap: 14px; } .topbar { gap: 14px; } }

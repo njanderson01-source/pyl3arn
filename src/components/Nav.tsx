@@ -11,6 +11,7 @@ const MAIN = [
   { href: "/lab", label: "Code Lab", icon: I("m5 8 4 4-4 4M12 17h7") },
   { href: "/projects", label: "Projects", icon: I("M4 7h16v12H4zM9 7V5h6v2") },
   { href: "/review", label: "Review", icon: I("M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4") },
+  { href: "/terms", label: "AI Terms", short: "Terms", icon: I("M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M9 8h6M9 11h4") },
 ];
 const MORE = [
   { href: "/gym", label: "Debug Gym" },
@@ -40,7 +41,7 @@ export function Nav() {
       <nav className="bottomnav" aria-label="Main">
         {MAIN.map((l) => (
           <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>
-            <span className="bn-icon" aria-hidden>{l.icon}</span><span className="bn-label">{l.label === "Code Lab" ? "Lab" : l.label}</span>
+            <span className="bn-icon" aria-hidden>{l.icon}</span><span className="bn-label">{"short" in l ? l.short : l.label === "Code Lab" ? "Lab" : l.label}</span>
           </Link>
         ))}
       </nav>

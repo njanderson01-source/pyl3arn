@@ -89,6 +89,21 @@ export const ActivitySchema = z.object({ type: str(40), summary: str(300), ref: 
 export const TutorMessageSchema = z.object({ role: z.enum(["user", "assistant"]), content: str(8000), at: ts });
 export type TutorMessage = z.infer<typeof TutorMessageSchema>;
 
+/**
+ * AI Terms flashcards: one entry per glossary term the learner has practised (Leitner-style spaced repetition,
+ * see src/lib/learner/terms.ts). Optional so older states and backups (which don't have it) stay valid and keep
+ * their checksums; it is only written once the learner grades a first card.
+ */
+export const TermCardSchema = z.object({
+  /** 0 = learning (missed last time), 1–5 = remembered that many times in a row. */
+  box: z.number().int().min(0).max(5),
+  dueAt: ts,
+  reviews: z.number().int().min(0),
+  lapses: z.number().int().min(0),
+  lastReviewedAt: ts,
+});
+export type TermCard = z.infer<typeof TermCardSchema>;
+
 export const LearnerStateSchema = z.object({
   version: z.literal(STATE_VERSION),
   createdAt: ts,
@@ -107,6 +122,7 @@ export const LearnerStateSchema = z.object({
   activity: z.array(ActivitySchema).max(500),
   diagnostic: z.object({ takenAt: ts, score: z.number().int(), total: z.number().int(), recommendedLesson: str(80) }).nullable(),
   tutor: z.record(str(160), z.array(TutorMessageSchema).max(60)),
+  terms: z.record(str(80), TermCardSchema).optional(),
 });
 export type LearnerState = z.infer<typeof LearnerStateSchema>;
 
