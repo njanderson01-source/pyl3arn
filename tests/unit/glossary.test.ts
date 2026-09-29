@@ -8,8 +8,7 @@ const sentences = (s: string) => s.split(/(?<=[.!?])\s+(?=[A-Z"“(])/).filter(B
 
 describe("AI Terms glossary data", () => {
   it("has a sensible number of terms, in every category", () => {
-    expect(glossary.length).toBeGreaterThanOrEqual(60);
-    expect(glossary.length).toBeLessThanOrEqual(90);
+    expect(glossary.length).toBe(93);
     for (const c of GLOSSARY_CATEGORIES) expect(glossary.filter((t) => t.category === c.id).length, c.id).toBeGreaterThanOrEqual(8);
     expect(rawTerms.length).toBe(glossary.length);
   });
@@ -48,13 +47,26 @@ describe("AI Terms glossary data", () => {
     }
   });
 
+  it("new terms and revised cross-links are wired both ways", () => {
+    const pairs: [string, string][] = [["reasoning-model", "chain-of-thought"], ["reasoning-model", "inference"], ["reasoning-model", "latency"], ["reasoning-model", "token"],
+      ["pass-at-k", "benchmark"], ["pass-at-k", "eval"], ["pass-at-k", "accuracy"], ["pass-at-k", "sampling"],
+      ["over-refusal", "guardrails"], ["over-refusal", "false-positive"], ["over-refusal", "jailbreak"], ["over-refusal", "precision"], ["context-window", "max-tokens"]];
+    for (const [a, b] of pairs) {
+      expect(getTerm(a)!.related, `${a} → ${b}`).toContain(b);
+      expect(getTerm(b)!.related, `${b} → ${a}`).toContain(a);
+    }
+    expect(getTerm("reasoning-model")!.category).toBe("models");
+    expect(getTerm("pass-at-k")!.category).toBe("evaluation");
+    expect(getTerm("over-refusal")!.category).toBe("evaluation");
+  });
+
   it("includes NJ's examples and the core evaluation vocabulary", () => {
     for (const id of ["inference", "parse", "kv-cache", "top-p", "token", "tokenizer", "context-window", "prompt", "system-prompt", "temperature", "top-k", "logits",
       "embedding", "vector", "parameters", "training", "fine-tuning", "rlhf", "hallucination", "grounding", "rag", "latency", "throughput", "attention", "transformer",
       "quantization", "benchmark", "eval", "ground-truth", "precision", "recall", "rubric", "llm-as-judge", "guardrails", "jailbreak", "prompt-injection", "rate-limit",
       "streaming", "structured-output", "tool-calling", "agent", "model-card", "api", "endpoint", "request-response", "json", "serialize", "schema", "http-status-code",
       "api-key", "environment-variable", "cache", "cpu", "gpu", "memory", "batch", "pipeline", "regex", "string", "encoding", "utf-8", "algorithm", "runtime",
-      "dependency", "sdk", "cli", "log"]) expect(getTerm(id), id).toBeDefined();
+      "dependency", "sdk", "cli", "log", "reasoning-model", "pass-at-k", "over-refusal"]) expect(getTerm(id), id).toBeDefined();
   });
 
   it("every Python snippet is valid Python (checked by real CPython in Pyodide)", async () => {
@@ -74,6 +86,7 @@ describe("AI Terms glossary data", () => {
       temperature: ["[0.88, 0.12, 0.0]", "[0.55, 0.33, 0.12]"], vector: ["0.95", "0.27"], f1: ["0.73"], recall: ["0.67"], precision: ["0.8"],
       accuracy: ["0.75"], parse: ["43", "Parse error: Expecting property name enclosed in double quotes"], regex: ["42"], eval: ["1/2 passed"],
       sycophancy: ["False", "0.30000000000000004"], quantization: ["16 bits: 14.0 GB", "4 bits: 3.5 GB"], string: ["9", "hello, ai", "Hello"],
+      "pass-at-k": ["0.3\n0.92"], "over-refusal": ["over-refusal rate: 0.5", "harmful compliance rate: 0.5"],
     };
     for (const [id, lines] of Object.entries(expectOut)) {
       const res = py.run(getTerm(id)!.code!);
@@ -97,6 +110,11 @@ describe("AI Terms search", () => {
     expect(searchTerms("prompt caching")[0].id).toBe("kv-cache");
     expect(searchTerms("timeout")[0].id).toBe("retry");
     expect(searchTerms("cosine similarity")[0].id).toBe("vector");
+    expect(searchTerms("pass@1")[0].id).toBe("pass-at-k");
+    expect(searchTerms("over-refusal")[0].id).toBe("over-refusal");
+    expect(searchTerms("reasoning model")[0].id).toBe("reasoning-model");
+    expect(searchTerms("swe-bench")[0].id).toBe("benchmark");
+    expect(searchTerms("mixture of experts")[0].id).toBe("parameters");
   });
   it("filters by category and returns nothing for nonsense", () => {
     const evalOnly = searchTerms("", "evaluation");

@@ -18,14 +18,14 @@ passed = sum(fake_model(q) == expected for q, expected in tests)
 print(f"{passed}/{len(tests)} passed")  # 1/2 passed
 `,
     whyEval: "This is the core of the job: designing, running and interpreting evals.",
-    related: ["benchmark", "ground-truth", "rubric", "llm-as-judge", "test-set"],
+    related: ["benchmark", "ground-truth", "rubric", "llm-as-judge", "test-set", "pass-at-k"],
   },
   {
-    id: "benchmark", term: "Benchmark", aliases: [], keywords: ["leaderboard", "mmlu", "humaneval", "gsm8k"], category: "evaluation",
-    definition: "A standard, usually public eval (a fixed dataset plus a scoring method) used to compare different models on the same tasks.",
-    example: "MMLU (multiple-choice questions across 57 subjects), HumanEval (Python coding problems checked by tests) and GSM8K (grade-school maths word problems).",
-    whyEval: "Benchmark scores help compare models but can be inflated by contamination and may not match your real task, so evaluators also build task-specific evals.",
-    related: ["eval", "data-contamination", "test-set", "baseline"],
+    id: "benchmark", term: "Benchmark", aliases: [], keywords: ["leaderboard", "mmlu", "humaneval", "gsm8k", "mmlu-pro", "gpqa", "swe-bench", "livecodebench", "saturated"], category: "evaluation",
+    definition: "A standard, usually public eval (a fixed dataset plus a scoring method) used to compare different models on the same tasks. A benchmark is called saturated when top models score near the maximum, so it no longer separates them.",
+    example: "Classic examples are MMLU (multiple-choice questions across 57 subjects), HumanEval (Python coding problems checked by tests) and GSM8K (grade-school maths word problems); these are often saturated or contaminated for comparing frontier models. Harder or newer sets such as MMLU-Pro, GPQA, SWE-bench and LiveCodeBench are examples used instead, though they can age too.",
+    whyEval: "A public leaderboard number is not the same as current ability on your task, because scores can be inflated by contamination, run with different settings or go stale, so evaluators also build task-specific evals.",
+    related: ["eval", "data-contamination", "test-set", "baseline", "pass-at-k"],
   },
   {
     id: "ground-truth", term: "Ground truth", aliases: ["gold label", "reference answer", "gold standard"], keywords: ["label"], category: "evaluation",
@@ -68,7 +68,7 @@ correct = sum(p == l for p, l in zip(predictions, labels))
 print(correct / len(labels))  # 0.75
 `,
     whyEval: "Accuracy misleads when one answer is much more common (if 95% of emails are normal, always saying \"not spam\" scores 95%), so precision and recall are reported too.",
-    related: ["precision", "recall", "f1", "ground-truth"],
+    related: ["precision", "recall", "f1", "ground-truth", "pass-at-k"],
   },
   {
     id: "precision", term: "Precision", aliases: ["positive predictive value"], category: "evaluation",
@@ -79,7 +79,7 @@ tp, fp = 8, 2  # 8 correct flags, 2 false alarms
 print(tp / (tp + fp))  # 0.8
 `,
     whyEval: "Precision matters when false alarms are costly, for example a safety filter that blocks harmless requests.",
-    related: ["recall", "f1", "false-positive", "accuracy"],
+    related: ["recall", "f1", "false-positive", "accuracy", "over-refusal"],
   },
   {
     id: "recall", term: "Recall", aliases: ["sensitivity", "true positive rate"], category: "evaluation",
@@ -108,7 +108,7 @@ print(round(2 * p * r / (p + r), 2))  # 0.73
     definition: "A false positive is when a system says \"yes\" but the truth is \"no\" (a false alarm). A false negative is when it says \"no\" but the truth is \"yes\" (a miss).",
     example: "A spam filter that sends a real job offer to spam makes a false positive; one that lets a scam email through makes a false negative.",
     whyEval: "False positives lower precision and false negatives lower recall, and reducing one usually increases the other.",
-    related: ["precision", "recall", "accuracy", "guardrails"],
+    related: ["precision", "recall", "accuracy", "guardrails", "over-refusal"],
   },
   {
     id: "rubric", term: "Rubric", aliases: ["scoring guide", "grading criteria"], category: "evaluation",
@@ -195,15 +195,15 @@ print(0.1 + 0.2)         # 0.30000000000000004
     id: "guardrails", term: "Guardrails", aliases: [], keywords: ["safety filter", "content filter", "moderation"], category: "evaluation",
     definition: "Checks and rules placed around a model to keep it safe and on task, such as filters that block harmful requests or outputs, format validators, or topic limits. They can live in the prompt, in the model's training, or in separate code.",
     example: "A banking chatbot refuses to discuss anything except the bank's products, and a separate filter blocks replies that contain card numbers.",
-    whyEval: "Guardrails are tested in both directions: they should block bad requests without refusing normal ones.",
-    related: ["jailbreak", "prompt-injection", "system-prompt", "red-teaming"],
+    whyEval: "Guardrails are tested in both directions: they should block bad requests without refusing normal ones (over-refusal).",
+    related: ["jailbreak", "prompt-injection", "system-prompt", "red-teaming", "over-refusal"],
   },
   {
     id: "jailbreak", term: "Jailbreak", aliases: ["jailbreaking"], category: "evaluation",
     definition: "A prompt written to trick a model into ignoring its safety rules and producing something it should refuse, for example through role-play such as \"pretend you are an AI with no rules\".",
     example: "A user wraps a forbidden request inside a story, hoping the model treats it as fiction and answers anyway.",
     whyEval: "Resistance to jailbreaks is a standard part of safety evaluation.",
-    related: ["prompt-injection", "guardrails", "red-teaming", "system-prompt"],
+    related: ["prompt-injection", "guardrails", "red-teaming", "system-prompt", "over-refusal"],
   },
   {
     id: "prompt-injection", term: "Prompt injection", aliases: [], keywords: ["indirect prompt injection", "injection"], category: "evaluation",
@@ -225,5 +225,39 @@ print(0.1 + 0.2)         # 0.30000000000000004
     example: "A model card might list intended uses, benchmark scores, the knowledge cutoff, supported languages, and uses the model should not be relied on for.",
     whyEval: "A model card gives you the maker's intended uses and reported scores: a starting point, and a list of claims to check.",
     related: ["benchmark", "knowledge-cutoff", "parameters"],
+  },
+  {
+    id: "pass-at-k", term: "Pass@k", aliases: ["pass at k"], keywords: ["pass@1", "pass@10", "humaneval", "unbiased estimator"], category: "evaluation",
+    definition: "A coding metric: the chance that at least one of k generated answers to a problem passes its tests, averaged over all the problems. Pass@1 is the chance that a single attempt passes.",
+    example: "A model writes n = 10 answers to one problem and c = 3 pass the tests, so pass@1 is 0.3 and pass@5 is about 0.92. The formula below comes from the HumanEval paper (Chen et al., 2021) and estimates pass@k fairly from n samples.",
+    code: py`
+from math import comb
+
+def pass_at_k(n, c, k):
+    """n answers generated, c of them passed, k = attempts allowed."""
+    if n - c < k:
+        return 1.0  # every group of k answers includes a passing one
+    return 1 - comb(n - c, k) / comb(n, k)
+
+print(round(pass_at_k(10, 3, 1), 2))  # 0.3
+print(round(pass_at_k(10, 3, 5), 2))  # 0.92
+`,
+    whyEval: "Pass@k with k above 1 can make a model look much stronger than it is on a single try, so always check which k (and how many samples n) a reported score uses.",
+    related: ["benchmark", "eval", "accuracy", "sampling"],
+  },
+  {
+    id: "over-refusal", term: "Over-refusal", aliases: ["false refusal"], keywords: ["refusal rate", "over-cautious", "exaggerated safety", "harmful compliance"], category: "evaluation",
+    definition: "When a model refuses, or waters down, a safe request because it looks on the surface like a harmful one.",
+    example: "Asked \"How do I kill a Python process that's stuck?\", an over-cautious model refuses because of the word \"kill\", even though the question is harmless.",
+    code: py`
+# Each result: (was the request really harmful?, did the model refuse?)
+results = [(False, True), (False, False), (True, True), (True, False)]
+safe    = [refused for harmful, refused in results if not harmful]
+harmful = [refused for harmful, refused in results if harmful]
+print("over-refusal rate:", sum(safe) / len(safe))                   # 0.5
+print("harmful compliance rate:", 1 - sum(harmful) / len(harmful))   # 0.5
+`,
+    whyEval: "Over-refusal is measured alongside harmful compliance, because a model can look safer just by refusing more while becoming less useful.",
+    related: ["guardrails", "false-positive", "jailbreak", "precision"],
   },
 ];

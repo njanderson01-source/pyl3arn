@@ -124,7 +124,7 @@ answer = call_model("Hi")  # stand-in for your function that calls the model
 print(f"{time.perf_counter() - start:.2f} seconds")
 `,
     whyEval: "Latency is a quality measure alongside accuracy: a correct answer that takes 40 seconds may be unusable.",
-    related: ["throughput", "streaming", "kv-cache", "cache"],
+    related: ["throughput", "streaming", "kv-cache", "cache", "reasoning-model"],
   },
   {
     id: "throughput", term: "Throughput", aliases: [], keywords: ["tokens per second", "requests per second", "qps"], category: "systems",
@@ -134,7 +134,7 @@ print(f"{time.perf_counter() - start:.2f} seconds")
     related: ["latency", "batch", "gpu", "rate-limit"],
   },
   {
-    id: "cache", term: "Cache", aliases: [], keywords: ["caching", "cached"], category: "systems",
+    id: "cache", term: "Cache", aliases: [], keywords: ["caching", "cached", "prompt caching"], category: "systems",
     definition: "A store of recent results kept so that repeated requests can be answered faster, without redoing the work.",
     example: "The second call below returns instantly because the result was saved the first time.",
     code: py`

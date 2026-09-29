@@ -106,13 +106,13 @@ weights = [0.6, 0.3, 0.1]
 print(random.choices(tokens, weights=weights, k=5))  # five weighted random picks
 `,
     whyEval: "Because sampling is random, one run can be lucky or unlucky, so evaluators run several samples and report the variation.",
-    related: ["temperature", "top-p", "top-k", "logits"],
+    related: ["temperature", "top-p", "top-k", "logits", "pass-at-k"],
   },
   {
     id: "max-tokens", term: "Max tokens", aliases: ["max_tokens", "output limit"], keywords: ["finish reason", "stop reason"], category: "prompting",
     definition: "A request setting that caps how many tokens the model may write in its reply. If the cap is reached, the answer is cut off, and the API usually reports why it stopped (for example a finish reason of \"length\" or \"max_tokens\").",
-    example: "With max tokens set to 50, a request for a long essay stops mid-sentence.",
-    whyEval: "A cut-off answer can look like a model failure, so evaluators check the stop reason before scoring.",
+    example: "With max tokens set to 50, a request for a long essay stops mid-sentence even though the context window has plenty of room left.",
+    whyEval: "A cut-off answer can look like a model failure or a context-window problem, so evaluators check the stop reason before scoring.",
     related: ["token", "context-window", "streaming"],
   },
   {
@@ -160,9 +160,9 @@ print(tool_call["name"], args["city"])  # get_weather Chicago
   },
   {
     id: "agent", term: "Agent", aliases: ["ai agent"], keywords: ["agentic"], category: "prompting",
-    definition: "An AI system where a model works in a loop: it decides on a step, uses tools (such as search, code or APIs), looks at the results and continues until the task is done, with little step-by-step human direction.",
+    definition: "An AI system where a model works in a loop: it decides on a step, uses tools (such as search, code or APIs), looks at the results and continues until it decides to stop, with little step-by-step human direction. A single tool call is not an agent; an agent adds the control loop, memory of earlier steps and a rule for when to stop.",
     example: "A coding agent reads a bug report, searches the code, edits a file, runs the tests, and repeats until the tests pass.",
-    whyEval: "Agents take many steps, so evaluation looks at the whole path (each step, tool use, cost and safety), not just the final answer.",
+    whyEval: "Evaluation targets the whole trace, not just the final answer: tool choice, arguments, retries, side effects, cost and any policy violations along the way.",
     related: ["tool-calling", "prompt-injection", "guardrails", "pipeline"],
   },
   {
@@ -180,10 +180,10 @@ print(tool_call["name"], args["city"])  # get_weather Chicago
     related: ["rag", "hallucination", "ground-truth"],
   },
   {
-    id: "chain-of-thought", term: "Chain of thought", aliases: ["cot"], keywords: ["step by step", "reasoning", "reasoning model"], category: "prompting",
-    definition: "Having a model write out intermediate reasoning steps before its final answer, for example by asking it to \"think step by step\". Some \"reasoning\" models are trained to do this by default. It often improves accuracy on maths and logic problems.",
+    id: "chain-of-thought", term: "Chain of thought", aliases: ["cot"], keywords: ["step by step", "reasoning", "reasoning trace"], category: "prompting",
+    definition: "Having a model write out intermediate reasoning steps before its final answer, for example by asking it to \"think step by step\". It often improves accuracy on maths and logic problems. Many reasoning models do this by default, often in a separate reasoning trace that is hidden or only summarised.",
     example: "Instead of answering \"42\" straight away, the model writes \"6 boxes × 7 apples = 42 apples\" and then gives the answer.",
     whyEval: "Evaluators score the final answer and don't assume the written reasoning is a faithful record of how the model actually got there.",
-    related: ["prompt", "few-shot", "eval"],
+    related: ["prompt", "few-shot", "eval", "reasoning-model"],
   },
 ];

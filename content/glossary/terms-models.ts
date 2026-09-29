@@ -25,21 +25,22 @@ export const modelTerms: GlossaryTermInput[] = [
     code: py`
 import tiktoken  # OpenAI's tokenizer library: pip install tiktoken
 
-enc = tiktoken.get_encoding("cl100k_base")
+enc = tiktoken.get_encoding("cl100k_base")  # one of OpenAI's tokenizers
 ids = enc.encode("Hello, world!")
 print(ids)       # a list of integers, one per token
 print(len(ids))  # how many tokens the text uses
 `,
     whyEval: "Context limits, cost and speed are all measured in tokens, so eval reports use token counts.",
-    related: ["tokenizer", "context-window", "max-tokens", "llm"],
+    related: ["tokenizer", "context-window", "max-tokens", "llm", "reasoning-model"],
   },
   {
     id: "tokenizer", term: "Tokenizer", aliases: [], keywords: ["tokenization"], category: "models",
     definition: "The tool that splits text into tokens and turns each token into a number (a token ID) the model can work with; it also turns IDs back into text. Each model family has its own tokenizer.",
-    example: "The same sentence can be 10 tokens for one model and 12 for another, because their tokenizers split text differently.",
+    example: "The same sentence can be 10 tokens for one model and 12 for another, because their tokenizers split text differently. The cl100k_base used below is one OpenAI tokenizer, not \"the\" tokenizer: newer OpenAI models may use others (for example o200k_base), and other providers use their own.",
     code: py`
 import tiktoken  # pip install tiktoken
 
+# cl100k_base is one of OpenAI's tokenizers; newer models may use another, e.g. o200k_base
 enc = tiktoken.get_encoding("cl100k_base")
 ids = enc.encode("Tokenizers turn text into numbers.")
 print(ids)              # token IDs
@@ -50,15 +51,15 @@ print(enc.decode(ids))  # back to the original text
   },
   {
     id: "context-window", term: "Context window", aliases: ["context length", "context limit"], category: "models",
-    definition: "The maximum number of tokens a model can take into account at once. It covers the prompt, any conversation history or documents, and usually the reply it writes.",
-    example: "If a model's context window is 128,000 tokens, a document of 200,000 tokens won't fit in one request; it has to be shortened, split or searched instead.",
-    whyEval: "Long-document tasks can fail quietly when text gets cut off, so evaluators test behaviour near the context limit.",
+    definition: "The maximum number of tokens a model can take into account at once. It covers the prompt, any conversation history or documents, and usually the reply it writes; some systems also publish a separate, smaller limit on how many tokens the reply may use (see Max tokens).",
+    example: "Illustration only: if a model's context window were 128,000 tokens, a 200,000-token document wouldn't fit in one request and would have to be shortened, split or searched. Many frontier APIs advertise much larger windows, but the context a model uses well can be smaller than the advertised limit.",
+    whyEval: "A cut-off answer may come from an output cap (max tokens) rather than a context miss, and long-document tasks can fail quietly, so evaluators check the stop reason and test behaviour near the limit.",
     related: ["token", "max-tokens", "kv-cache", "rag"],
   },
   {
-    id: "parameters", term: "Parameters (weights)", aliases: ["weights", "model weights"], keywords: ["parameter count"], category: "models",
+    id: "parameters", term: "Parameters (weights)", aliases: ["weights", "model weights"], keywords: ["parameter count", "mixture of experts", "moe", "active parameters"], category: "models",
     definition: "The numbers inside a model that are adjusted during training; together they hold what the model learned. People often say \"weights\" to mean the same thing.",
-    example: "\"7B\" in a model name usually means about 7 billion parameters. The tiny model below has just two: w and b.",
+    example: "\"7B\" in a model name usually means about 7 billion parameters. In a mixture-of-experts (MoE) model only some of the parameters (the \"active\" ones) are used for each token, so its total and active counts differ. The tiny model below has just two: w and b.",
     code: py`
 # A tiny "model" with two parameters: w (a weight) and b (a bias)
 w, b = 2.0, 1.0
@@ -92,7 +93,7 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 `,
     whyEval: "Almost all evaluation happens at inference time: you send inputs, collect outputs, and measure quality, speed and cost.",
-    related: ["training", "latency", "throughput", "kv-cache"],
+    related: ["training", "latency", "throughput", "kv-cache", "reasoning-model"],
   },
   {
     id: "fine-tuning", term: "Fine-tuning", aliases: ["finetuning", "fine tune"], category: "models",
@@ -102,24 +103,24 @@ print(reply.choices[0].message.content)
     related: ["training", "rlhf", "parameters", "regression-testing"],
   },
   {
-    id: "rlhf", term: "RLHF", aliases: ["reinforcement learning from human feedback"], keywords: ["human feedback", "reward model"], category: "models",
-    definition: "Reinforcement learning from human feedback: people compare or rate model answers, a \"reward model\" learns their preferences, and the language model is then trained to produce answers that score higher. It is widely used to make chat models more helpful and safer.",
+    id: "rlhf", term: "RLHF", aliases: ["reinforcement learning from human feedback"], keywords: ["human feedback", "reward model", "dpo", "rlaif", "preference training"], category: "models",
+    definition: "Reinforcement learning from human feedback: people compare or rate model answers, a \"reward model\" learns their preferences, and the language model is then trained to produce answers that score higher. It is one of several preference-training methods, alongside DPO (Direct Preference Optimization) and its variants, and RLAIF, where AI feedback replaces some human ratings.",
     example: "Raters see two answers to the same question and pick the better one. Many thousands of these choices train the reward model.",
     whyEval: "RLHF rewards what raters prefer, which can favour answers that sound good or agree with the user over answers that are correct, so evaluators test for that.",
     related: ["fine-tuning", "training", "sycophancy", "rubric"],
   },
   {
     id: "transformer", term: "Transformer", aliases: ["transformer architecture"], category: "models",
-    definition: "The neural-network design behind almost all modern LLMs, introduced in the 2017 paper \"Attention Is All You Need\". Its key ingredient is attention, which lets each token draw on information from other tokens.",
+    definition: "A neural-network design introduced in the 2017 paper \"Attention Is All You Need\"; Transformers, or Transformer-based hybrids, underlie most widely used LLMs. Its key ingredient is attention, which lets each token draw on information from other tokens.",
     example: "The \"T\" in GPT stands for Transformer: Generative Pre-trained Transformer.",
-    whyEval: "Transformers generate one token at a time from learned patterns, which helps explain context limits and why long answers take longer.",
+    whyEval: "Transformers generate one token at a time, and attention is what makes KV-cache memory grow with the context, which helps explain context limits and why long prompts and long answers are slower.",
     related: ["attention", "llm", "kv-cache", "parameters"],
   },
   {
-    id: "attention", term: "Attention", aliases: ["self-attention", "attention mechanism"], category: "models",
+    id: "attention", term: "Attention", aliases: ["self-attention", "attention mechanism"], keywords: ["quadratic", "sliding window", "linear attention"], category: "models",
     definition: "The part of a transformer that, for each token, works out how relevant the other tokens are and mixes in information from the most relevant ones. In chat models each token looks back at the tokens before it.",
     example: "In \"The trophy didn't fit in the suitcase because it was too big\", attention helps the model connect \"it\" with \"trophy\".",
-    whyEval: "The work attention does grows quickly as the input gets longer, which is one reason long prompts are slower and cost more.",
+    whyEval: "With full attention the work grows roughly with the square of the input length (quadratically), one reason long prompts are slower and cost more, though sliding-window, linear or hybrid attention layers scale differently.",
     related: ["transformer", "kv-cache", "context-window"],
   },
   {
@@ -175,7 +176,7 @@ print(probs)  # {'cat': 0.71, 'dog': 0.26, 'car': 0.04}
     definition: "Memory where a transformer keeps the attention \"keys\" and \"values\" it already computed for earlier tokens, so it doesn't recompute them for every new token it writes. It makes generation much faster but takes up GPU memory that grows with the length of the text.",
     example: "While writing a 500-token answer, each new token reuses the cached keys and values of the prompt and the earlier answer tokens. Some providers also reuse this work across requests that start with the same text (\"prompt caching\"), which can make repeated prompts faster and cheaper.",
     whyEval: "KV-cache memory limits how much context and how many requests a server can handle at once, which shows up in the latency and throughput you measure.",
-    related: ["attention", "cache", "latency", "context-window", "memory"],
+    related: ["attention", "cache", "latency", "context-window", "memory", "transformer"],
   },
   {
     id: "quantization", term: "Quantization", aliases: [], keywords: ["quantized", "4-bit", "8-bit"], category: "models",
@@ -201,7 +202,14 @@ for bits in (16, 8, 4):
     id: "knowledge-cutoff", term: "Knowledge cutoff", aliases: ["training cutoff", "cutoff date"], category: "models",
     definition: "The date after which a model's training data stops, so the model has no built-in knowledge of later events unless it is given tools such as web search.",
     example: "A model with a cutoff in early 2024 may not know about a library version released later and may confidently describe the older one.",
-    whyEval: "Questions about recent events need special handling in evals, because a wrong answer may come from the cutoff rather than bad reasoning.",
+    whyEval: "A wrong answer about a recent fact may come from the cutoff or, when search or other tools are attached, from a tool or routing failure (the search wasn't run or returned poor results) rather than bad reasoning, so evaluators check which it was.",
     related: ["training", "hallucination", "rag", "model-card"],
+  },
+  {
+    id: "reasoning-model", term: "Reasoning model", aliases: [], keywords: ["thinking model", "inference-time compute", "test-time compute", "reasoning effort", "thinking budget", "reasoning tokens"], category: "models",
+    definition: "An LLM trained to spend extra computation at inference time (often called inference-time or test-time compute), usually by writing a long reasoning trace before its final answer. Many providers hide this trace or show only a summary, but its tokens are often still counted and billed.",
+    example: "Asked a tricky maths question, a reasoning model may write thousands of reasoning tokens before a two-line answer. Some APIs let you choose how much it thinks, with a setting such as \"reasoning effort\" or a \"thinking budget\".",
+    whyEval: "Extra reasoning changes cost and latency, so evaluators report them alongside accuracy and state up front whether only the final answer is scored or a (possibly hidden) reasoning trace is scored too.",
+    related: ["chain-of-thought", "inference", "latency", "token"],
   },
 ];
