@@ -51,7 +51,7 @@ export const config = {
   matcher: [
     "/runner-worker.js",
     {
-      source: "/((?!api|_next/static|_next/image|favicon.ico|icon.svg|pyodide/|py/|manifest.webmanifest|robots.txt).*)",
+      source: "/((?!api|_next/static|_next/image|favicon.ico|icons/|brand/|pyodide/|py/|manifest.webmanifest|robots.txt).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

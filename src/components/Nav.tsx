@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "./AppProvider";
@@ -27,7 +28,7 @@ export function Nav() {
   return (
     <>
       <header className="topbar">
-        <Link href="/dashboard" className="brand"><span className="brand-mark" aria-hidden>py</span>Python for AI</Link>
+        <Link href="/dashboard" className="brand"><Image className="brand-mark" src="/brand/logo-mark.png" alt="" width={32} height={32} priority />PYL3ARN</Link>
         <nav aria-label="Main" className="topnav">
           {[...MAIN, ...MORE].map((l) => <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>{l.label}</Link>)}
         </nav>

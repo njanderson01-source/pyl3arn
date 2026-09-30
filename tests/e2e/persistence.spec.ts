@@ -81,7 +81,7 @@ test("corrupted or tampered backups are rejected and nothing changes", async ({ 
   const good = JSON.parse(readFileSync(await download.path(), "utf8"));
   const cases: [string, string, RegExp][] = [
     ["broken.json", "{ this is not json", /isn't valid JSON/],
-    ["other.json", JSON.stringify({ hello: "world" }), /isn't a Python for AI Tutor backup/],
+    ["other.json", JSON.stringify({ hello: "world" }), /isn't a PYL3ARN backup/],
     ["tampered.json", JSON.stringify({ ...good, state: { ...good.state, onboarded: false } }), /integrity check/],
     ["future.json", JSON.stringify({ ...good, formatVersion: 99 }), /newer version/],
   ];

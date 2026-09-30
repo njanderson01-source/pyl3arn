@@ -1,4 +1,4 @@
-# Python for AI Tutor
+# PYL3ARN
 
 A personal web app that teaches Python from zero to "I can build small Python tools for AI work". You
 run **real Python** (CPython compiled to WebAssembly with Pyodide) in the browser. It's built mobile-first for

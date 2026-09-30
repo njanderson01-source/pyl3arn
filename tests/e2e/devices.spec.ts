@@ -46,7 +46,7 @@ test("installable: manifest with PNG icons is linked and served", async ({ page,
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
   expect(href).toBeTruthy();
   const m = await (await request.get(href!)).json();
-  expect(m).toMatchObject({ name: "Python for AI Tutor", display: "standalone", start_url: "/dashboard" });
+  expect(m).toMatchObject({ name: "PYL3ARN", display: "standalone", start_url: "/dashboard" });
   for (const size of ["192x192", "512x512"]) {
     const icon = m.icons.find((i: { sizes: string }) => i.sizes === size);
     const r = await request.get(icon.src);

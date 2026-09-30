@@ -40,7 +40,7 @@ export async function parseBackup(text: string): Promise<{ state: LearnerState; 
   try { raw = JSON.parse(text); } catch { throw new BackupError("not_json", "That file isn't valid JSON. It may be damaged or not a backup from this app."); }
   if (!raw || typeof raw !== "object") throw new BackupError("not_backup", "That file isn't a backup from this app.");
   const b = raw as Partial<BackupFile>;
-  if (b.format !== BACKUP_FORMAT) throw new BackupError("not_backup", "That file isn't a Python for AI Tutor backup.");
+  if (b.format !== BACKUP_FORMAT) throw new BackupError("not_backup", "That file isn't a PYL3ARN backup.");
   if (typeof b.formatVersion !== "number" || b.formatVersion > BACKUP_FORMAT_VERSION) throw new BackupError("too_new", "This backup was made by a newer version of the app. Update the app, then try again.");
   if (!b.state || typeof b.state !== "object") throw new BackupError("no_state", "The backup has no learner data in it.");
   // stateVersion decides whether the checksum applies, so it must be present and known (otherwise deleting it

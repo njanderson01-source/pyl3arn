@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 /** Installable web app ("Add to Home screen" on Android Chrome / "Install" on desktop Chrome). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Python for AI Tutor",
-    short_name: "PyTutor",
+    name: "PYL3ARN",
+    short_name: "PYL3ARN",
     description: "Learn practical Python for AI work with real code, hints and projects. Progress is saved on this device.",
     start_url: "/dashboard",
     scope: "/",

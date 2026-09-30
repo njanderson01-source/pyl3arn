@@ -15,11 +15,23 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 const interTight = Inter_Tight({ subsets: ["latin"], weight: ["300", "400", "500"], variable: "--font-inter-tight", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Python for AI Tutor", template: "%s · Python for AI Tutor" },
+  title: { default: "PYL3ARN", template: "%s · PYL3ARN" },
   description: "Learn Python for AI work by writing and running real code in your browser, with guided practice, projects and a tutor.",
-  applicationName: "Python for AI",
-  icons: { icon: "/icon.svg", apple: "/icons/icon-192.png" },
-  appleWebApp: { capable: true, title: "Python for AI", statusBarStyle: "black" },
+  applicationName: "PYL3ARN",
+  openGraph: {
+    title: "PYL3ARN",
+    siteName: "PYL3ARN",
+    description: "Learn Python for AI work by writing and running real code in your browser, with guided practice, projects and a tutor.",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: { capable: true, title: "PYL3ARN", statusBarStyle: "black" },
 };
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1, viewportFit: "cover",
