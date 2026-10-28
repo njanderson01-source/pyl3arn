@@ -21,6 +21,7 @@ export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false,
   const [copied, setCopied] = useState<"yes" | "no" | "manual" | null>(null);
   const [prefilled, setPrefilled] = useState(false);
   const [showBox, setShowBox] = useState(false);
+  const [offline, setOffline] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   const go = () => {
@@ -35,7 +36,10 @@ export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false,
     const compact = redactSecrets(rawCompact, [token]);
     const link = grokLink(full, compact);
     // Open synchronously inside the tap so popup blockers allow it.
-    window.open(link.url, "_blank", "noopener,noreferrer");
+    // Offline: grok.com can't load, so only copy the prompt and say so.
+    const off = typeof navigator !== "undefined" && navigator.onLine === false;
+    setOffline(off);
+    if (!off) window.open(link.url, "_blank", "noopener,noreferrer");
     setPrompt(full); setPrefilled(link.prefilled); setCopied(null); setShowBox(false);
     const fail = () => { setCopied("no"); setShowBox(true); };
     try {
@@ -60,7 +64,8 @@ export function AskGrok({ itemId, lessonId, task, snapshot, recommended = false,
       {prompt && (
         <div className="stack" style={{ marginTop: 8 }} data-testid="ask-grok-result">
           <p className="small" role="status" data-testid="ask-grok-status">
-            {copied === "yes" && (prefilled ? "Prompt copied, and Grok opened with it filled in. Check it, then press Send there." : "Prompt copied. Paste it into Grok (it opened in a new tab).")}
+            {offline && <span data-testid="ask-grok-offline">You&apos;re offline, so Grok can&apos;t open right now. {copied === "yes" ? "The prompt is copied; paste it into grok.com when you're back online." : ""} </span>}
+            {copied === "yes" && !offline && (prefilled ? "Prompt copied, and Grok opened with it filled in. Check it, then press Send there." : "Prompt copied. Paste it into Grok (it opened in a new tab).")}
             {copied === "no" && "Couldn't copy automatically. Tap “Select all”, copy, then paste it into Grok."}
             {copied === "manual" && "Copied. Paste it into Grok."}
             {copied === null && "Preparing…"}

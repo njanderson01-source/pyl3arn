@@ -7,6 +7,7 @@ import { AppProvider } from "@/components/AppProvider";
 import { Nav } from "@/components/Nav";
 import { StorageBanner } from "@/components/StorageBanner";
 import { KeyboardAware } from "@/components/KeyboardAware";
+import { OfflineStatus } from "@/components/OfflineStatus";
 import { catalog } from "@content/index";
 
 // Inter (UI/body) + Inter Tight (display headings, big numbers): both SIL OFL 1.1. next/font downloads them
@@ -49,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a href="#main" className="skip-link">Skip to content</a>
         <AppProvider catalog={catalog}>
           <KeyboardAware />
+          <OfflineStatus />
           <Nav />
           <main id="main" className="with-nav">
             <StorageBanner />

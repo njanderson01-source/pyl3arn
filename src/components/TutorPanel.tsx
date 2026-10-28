@@ -20,6 +20,8 @@ const ACTIONS: { mode: string; label: string; needsError?: boolean }[] = [
   { mode: "why", label: "Why does it do this?" },
 ];
 
+const OFFLINE_MSG = "You're offline. The AI tutor needs an internet connection; lessons, the editor, exercises and your progress all keep working offline.";
+
 async function postJson<T>(url: string, body?: unknown, timeoutMs = 45_000): Promise<{ status: number; data: T | null }> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -49,7 +51,7 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot, task }: { c
     try {
       const r = await postJson<{ status: Status }>("/api/tutor", undefined, 15_000);
       if (r.data?.status) { setStatus(r.data.status); setErr(null); } else setErr("Couldn't reach the tutor.");
-    } catch { setErr("Couldn't reach the tutor. Check your connection."); }
+    } catch { setErr(navigator.onLine ? "Couldn't reach the tutor. Check your connection." : OFFLINE_MSG); }
   }, []);
   useEffect(() => { if (settings.tutorEnabled) void load(); }, [load, settings.tutorEnabled]);
   useEffect(() => onTutorTokenChange(() => { void load(); }), [load]);
@@ -80,7 +82,7 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot, task }: { c
         setErr(r.data?.error ?? "The tutor couldn't answer.");
       }
     } catch {
-      setErr("The tutor couldn't answer (network problem or timeout). Please try again.");
+      setErr(navigator.onLine ? "The tutor couldn't answer (network problem or timeout). Please try again." : OFFLINE_MSG);
     } finally { setBusy(false); setPending(null); }
   };
 
@@ -142,7 +144,7 @@ function AccessCodeForm({ message }: { message: string }) {
       const r = await postJson<{ ok: boolean; token?: string; error?: string }>("/api/tutor/access", { code }, 15_000);
       if (r.data?.ok && r.data.token) { setCode(""); setTutorToken(r.data.token); return; }
       setErr(r.data?.error ?? "That access code isn't valid.");
-    } catch { setErr("Couldn't reach the server. Check your connection."); }
+    } catch { setErr(navigator.onLine ? "Couldn't reach the server. Check your connection." : OFFLINE_MSG); }
     finally { setBusy(false); }
   };
   return (

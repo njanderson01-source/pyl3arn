@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Changes every build; names the offline cache so old copies are cleaned up after a deploy.
+  env: { NEXT_PUBLIC_APP_BUILD: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12) || `b${Date.now().toString(36)}` },
   reactStrictMode: true,
   async headers() {
     return [

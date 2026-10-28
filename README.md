@@ -230,3 +230,11 @@ redacted as a last pass.
 4. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `moonshotConfigured`, `kimiConfigured`, `gatewayConfigured`.
 
 See `.env.example` for all variables.
+
+## Offline use
+
+`src/app/sw.js/route.ts` builds a service worker at build time. After the first online visit, it waits about 2.5 s and then downloads every page in the background. That covers all lessons, projects, AI Terms entries, the dashboard, Learn, Review, Lab, Gym, Progress, Settings, Onboarding and Diagnostic, plus every `/_next/static` asset those pages use, the self-hosted Pyodide runtime (`/public/pyodide/<ver>`, about 13 MB) and the `/py` practice modules. In total that is about 190 files and about 24 MB of Cache Storage.
+
+The cache is named `pyl3arn-<build>`. When a new build activates, it deletes the older caches. Immutable files (`/_next/static`, `/pyodide`) are reused from the old cache, so they aren't downloaded again.
+
+When the app is online, pages load from the network first. When it's offline, they come from the cache. `/api/*` (the AI tutor) always goes to the network, and the UI shows an honest "you're offline" message when it can't connect. Progress stays in IndexedDB, as before. The test is `tests/e2e/offline.spec.ts`.

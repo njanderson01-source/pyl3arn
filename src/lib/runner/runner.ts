@@ -1,7 +1,6 @@
 "use client";
 import { PYODIDE_VERSION } from "./pyodide-version";
-/** Bump when public/py/*.py or the worker protocol changes, so browsers fetch fresh copies. */
-const RUNNER_REV = 3;
+import { RUNNER_REV } from "./rev";
 
 export interface PyError { type: string; message: string; line: number | null; traceback: string }
 export interface RunResult { output: string; error: PyError | null; truncated: boolean; stopped?: boolean; timedOut?: boolean; ms: number }

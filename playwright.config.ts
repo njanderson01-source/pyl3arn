@@ -15,14 +15,14 @@ process.env.E2E_TUTOR_TOKEN_SECRET ??= randomBytes(32).toString("base64url");
 export default defineConfig({
   testDir: "tests/e2e",
   // Against a deployed site only the live acceptance test and screenshots make sense (the rest needs the local stub).
-  testMatch: remote ? /(live|screenshots|edge|ai-terms)\.spec\.ts$/ : /.*\.spec\.ts$/,
+  testMatch: remote ? /(live|screenshots|edge|ai-terms|offline)\.spec\.ts$/ : /.*\.spec\.ts$/,
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: remote ?? `http://localhost:${PORT}`, trace: "retain-on-failure", channel },
+  use: { baseURL: remote ?? `http://localhost:${PORT}`, trace: "retain-on-failure", channel, serviceWorkers: "block" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel } },
     { name: "pixel7", use: { ...devices["Pixel 7"], channel } },
