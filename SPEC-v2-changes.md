@@ -1,4 +1,4 @@
-# SPEC v2 (from NJ, 2026-09-24 ~5pm CT) — supersedes SPEC.md where they differ
+# SPEC v2 (2026-09-24) — supersedes SPEC.md where they differ
 Key changes vs SPEC.md:
 - $0 ongoing cost: no paid AI, no API keys, no paid DB, no paid execution service. Free tiers OK. If a feature can't work at $0: isolate, keep rest working, mark BLOCKED/PARTIAL.
 - Don't add authentication merely for appearance for a personal app. Settings: only show account controls if auth exists. Persistence: choose simplest architecture that reliably preserves progress; don't rely solely on temporary component state.

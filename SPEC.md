@@ -1,4 +1,4 @@
-# Python for AI Tutor — Product Specification (source of truth, from the user NJ)
+# PYL3ARN — Product Specification (source of truth)
 
 OBJECTIVE: A feature-complete, production-quality web application that teaches Python to a genuine beginner who wants to use Python as a practical tool for AI work. Learner goes from "I don't understand Python" to "I can read, modify, debug, explain, and build small Python programs and use Python for practical AI-related tasks." Build the actual application, not a mockup.
 

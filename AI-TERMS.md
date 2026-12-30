@@ -1,6 +1,6 @@
 # AI Terms
 
-93 terms for an AI systems evaluator, in 5 groups. From the Python for AI Tutor app.
+93 terms for an AI systems evaluator, in 5 groups. From the PYL3ARN app.
 
 ## How models work (20)
 

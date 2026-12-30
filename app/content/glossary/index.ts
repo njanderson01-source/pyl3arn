@@ -49,7 +49,7 @@ export function searchTerms(query: string, category: GlossaryCategoryId | "all" 
 export function glossaryMarkdown(list: GlossaryTerm[] = glossary) {
   const out: string[] = [];
   out.push("# AI Terms", "");
-  out.push(`${list.length} terms for an AI systems evaluator, in ${GLOSSARY_CATEGORIES.length} groups. From the Python for AI Tutor app.`, "");
+  out.push(`${list.length} terms for an AI systems evaluator, in ${GLOSSARY_CATEGORIES.length} groups. From the PYL3ARN app.`, "");
   for (const c of GLOSSARY_CATEGORIES) {
     const inCat = list.filter((t) => t.category === c.id);
     if (!inCat.length) continue;

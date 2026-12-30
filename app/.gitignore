@@ -9,10 +9,15 @@ test-results
 playwright-report
 coverage
 next-env.d.ts
+AGENTS.md
+CLAUDE.md
 *.tsbuildinfo
 data/
 .vercel
 .env*.local
 .env*
+.DS_Store
+Thumbs.db
 
 !.env.example
+

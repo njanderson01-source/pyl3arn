@@ -1,11 +1,14 @@
 import { test, expect } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { onboardFast, setCode, runAndWait, checkAndWait, gotoStep, unlockTutor, tutorCode } from "./helpers";
 
-const OUT = process.env.SCREENSHOT_DIR ?? "/workspace/pytutor/screenshots";
+const OUT = process.env.SCREENSHOT_DIR ?? resolve(__dirname, "..", "..", "..", "screenshots");
 
 test("capture Pixel screenshots", async ({ page }, info) => {
   test.skip(info.project.name !== "pixel7" || !process.env.SCREENSHOTS, "screenshots only on demand");
   test.setTimeout(240_000);
+  mkdirSync(OUT, { recursive: true });
   await onboardFast(page);
   await gotoStep(page, "first-program", "Exercise");
   await setCode(page, '# Introduce myself\nprint("Hello, I am learning Python.")\nprint("My goal: use Python for AI")\n');

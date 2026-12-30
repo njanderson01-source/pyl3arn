@@ -3,9 +3,13 @@
  * Mirrors the 20-step acceptance test in SPEC-v2-changes.md and makes ONE real tutor request.
  */
 import { test, expect } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { setCode, runAndWait, checkAndWait, unlockTutor, openTutorTab, tutorCode } from "./helpers";
 import { getLesson, getProject } from "../../content/index";
+
+const SCREENSHOTS = process.env.SCREENSHOT_DIR ?? resolve(__dirname, "..", "..", "..", "screenshots");
+const REPO_ROOT = resolve(__dirname, "..", "..", "..");
 
 test("live: 20-step acceptance as a new learner (real Python, real tutor)", async ({ page, context }, info) => {
   test.skip(!process.env.BASE_URL, "live only");
@@ -108,7 +112,8 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
     ok(16, "contextual tutoring", `real reply served by ${tutor.servedBy} (${tutor.model}); solution dumped: ${dumpedSolution}`);
     if (process.env.SCREENSHOTS) {
       await page.locator(".tutor").evaluate((el) => el.scrollIntoView({ block: "end" }));
-      await page.screenshot({ path: `/workspace/pytutor/screenshots/05-ai-tutor-${info.project.name}.png` });
+      mkdirSync(SCREENSHOTS, { recursive: true });
+      await page.screenshot({ path: resolve(SCREENSHOTS, `05-ai-tutor-${info.project.name}.png`) });
     }
   } else ok(16, "contextual tutoring", `BLOCKED (access code accepted; no provider can answer): ${tutor.status?.reason ?? ""} ${tutor.status?.message ?? ""}`.trim());
   extra = { question, reply: tutor.reply ?? null, dumpedSolution };
@@ -176,5 +181,5 @@ test("live: 20-step acceptance as a new learner (real Python, real tutor)", asyn
   await expect(again.locator("main")).toBeVisible();
   ok(20, "continue");
 
-  writeFileSync(`/workspace/pytutor/live-results-${info.project.name}.json`, JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, access, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, model: tutor.model ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null, ...extra } }, null, 2));
+  writeFileSync(resolve(REPO_ROOT, `live-results-${info.project.name}.json`), JSON.stringify({ base: process.env.BASE_URL, at: new Date().toISOString(), steps, access, tutor: { ok: tutor.ok, servedBy: tutor.servedBy ?? null, model: tutor.model ?? null, status: tutor.status?.state, reason: tutor.status?.reason ?? null, ...extra } }, null, 2));
 });
