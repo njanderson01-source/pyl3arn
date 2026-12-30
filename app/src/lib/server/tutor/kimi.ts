@@ -4,8 +4,8 @@ import { ProviderError, openAiCompatibleChat, type CompletionRequest, type Tutor
 import { DAY } from "../util";
 
 /**
- * Kimi Code (OpenAI-compatible endpoint of NJ's existing Kimi membership). Fallback only: used when the
- * AI Gateway is unavailable, errors, or its credit reserve is reached. Its own small daily cap protects NJ's
+ * Kimi Code (OpenAI-compatible membership endpoint). Fallback only: used when the
+ * AI Gateway is unavailable, errors, or its credit reserve is reached. Its own small daily cap protects the
  * coding quota. The key is a server-only env var (KIMI_API_KEY) and never reaches the browser.
  */
 export class KimiProvider implements TutorProvider {

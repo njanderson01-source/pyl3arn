@@ -5,7 +5,8 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { glossary, getTerm } from "../../content/glossary/index";
 import { waitSaved, isRemote } from "./helpers";
 
@@ -268,7 +269,8 @@ test("AI Terms: no serious/critical axe violations (list, detail, practice card,
 
 test("capture AI Terms screenshots at 412×915 (S25 FE)", async ({ page }, info) => {
   test.skip(info.project.name !== "s25fe" || !process.env.SCREENSHOTS, "screenshots only on demand");
-  const out = process.env.AI_TERMS_SCREENSHOT_DIR ?? "/workspace/pytutor/screenshots/ai-terms";
+  const out = process.env.AI_TERMS_SCREENSHOT_DIR ?? resolve(__dirname, "..", "..", "..", "screenshots", "ai-terms");
+  mkdirSync(out, { recursive: true });
   const shot = async (name: string) => {
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(800); // entrance animation + colour transitions

@@ -4,12 +4,13 @@
  */
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { onboardFast, setCode, runAndWait, checkAndWait, gotoStep, unlockTutor, tutorCode, openTutorTab } from "./helpers";
 import { getLesson } from "../../content/index";
 
 const PHASE = process.env.REDESIGN_SHOTS;
 const SCHEME = (process.env.REDESIGN_SCHEME ?? "dark") as "dark" | "light";
-const OUT = process.env.REDESIGN_OUT ?? "/workspace/pytutor/screenshots/redesign";
+const OUT = process.env.REDESIGN_OUT ?? resolve(__dirname, "..", "..", "..", "screenshots", "redesign");
 
 test("redesign screenshots", async ({ page }, info) => {
   test.skip(!PHASE || !["s25fe", "desktop"].includes(info.project.name), "on demand, S25 FE + desktop");
@@ -22,7 +23,7 @@ test("redesign screenshots", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator("h1")).toBeVisible();
   await shot("00-landing");
-  // Terafab-comparable frames: same viewport as the reference captures (1440×900 desktop, 412×915 phone).
+  // Comparison frames at 1440×900 desktop and 412×915 phone.
   const vp = page.viewportSize()!;
   const cmp = async (name: string) => {
     if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });

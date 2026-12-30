@@ -1,10 +1,11 @@
 /**
  * Independent content audit (ship-readiness review). Grades every exercise, drill, review item and project
  * milestone in real CPython (Pyodide, same sandbox.py as the browser) and records counts to
- * /workspace/pytutor/audit-content.json. Run: npx vitest run --dir tests/audit
+ * audit-content.json at the repo root. Run: npx vitest run --dir tests/audit
  */
 import { test, expect, beforeAll } from "vitest";
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { getSandbox, type PythonSandbox } from "../helpers/pyodide-node";
 import * as C from "@content/index";
 
@@ -73,6 +74,6 @@ test("content audit: every gradable item, all 12 lesson parts, diagnostic/review
     diagnostic: { total: C.diagnostic.length, resolved: diagOk }, reviewItems: { total: C.reviewItems.length, resolved: reviewOk }, conceptsWithReviewItem: conceptsWithReview,
     grading: counts, problems,
   };
-  writeFileSync("/workspace/pytutor/audit-content.json", JSON.stringify(summary, null, 2));
+  writeFileSync(resolve(import.meta.dirname, "..", "..", "..", "audit-content.json"), JSON.stringify(summary, null, 2));
   expect(problems).toEqual([]);
 }, 600_000);

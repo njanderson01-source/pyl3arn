@@ -60,7 +60,7 @@ describe("AI Terms glossary data", () => {
     expect(getTerm("over-refusal")!.category).toBe("evaluation");
   });
 
-  it("includes NJ's examples and the core evaluation vocabulary", () => {
+  it("includes the requested examples and the core evaluation vocabulary", () => {
     for (const id of ["inference", "parse", "kv-cache", "top-p", "token", "tokenizer", "context-window", "prompt", "system-prompt", "temperature", "top-k", "logits",
       "embedding", "vector", "parameters", "training", "fine-tuning", "rlhf", "hallucination", "grounding", "rag", "latency", "throughput", "attention", "transformer",
       "quantization", "benchmark", "eval", "ground-truth", "precision", "recall", "rubric", "llm-as-judge", "guardrails", "jailbreak", "prompt-injection", "rate-limit",

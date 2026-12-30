@@ -1,4 +1,4 @@
-"""Learner-code sandbox runtime for Python for AI Tutor.
+"""Learner-code sandbox runtime for PYL3ARN.
 
 Runs inside Pyodide (CPython on WebAssembly) in a dedicated Web Worker. It is also
 loaded by the Node content-validation tests so grading behaves identically.

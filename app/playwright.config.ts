@@ -26,9 +26,9 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel } },
     { name: "pixel7", use: { ...devices["Pixel 7"], channel } },
-    // NJ's phone: Samsung Galaxy S25 FE (Android Chrome), ~412×915 CSS px.
+    // Samsung Galaxy S25 FE (Android Chrome), ~412×915 CSS px.
     { name: "s25fe", use: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true, userAgent: ANDROID_UA, channel } },
-    // NJ's laptop: Lenovo Yoga C930 (1280×720 CSS px, touch screen, 2-in-1).
+    // Lenovo Yoga C930 (1280×720 CSS px, touch screen, 2-in-1).
     { name: "yoga", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 }, hasTouch: true, channel } },
   ],
   webServer: remote ? undefined : [
