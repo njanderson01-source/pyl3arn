@@ -238,6 +238,7 @@ textarea { resize: vertical; }
 .hint-list li::marker { color: var(--muted); }
 .solution { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
 .tutor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.tutor-head [data-testid="tutor-powered-by"] { margin-top: 2px; white-space: nowrap; }
 .tutor-head strong { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; letter-spacing: -0.015em; color: var(--heading); }
 .tutor-head .small { font-size: .75rem; color: var(--faint); }
 .tutor-msgs { max-height: 360px; overflow: auto; }

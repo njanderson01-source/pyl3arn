@@ -5,7 +5,7 @@ import { gradableItems, getLesson, getProject, getConcept, lessons, reviewItems,
 import { LEVELS } from "@/lib/learner/mastery";
 import { dayKey, DAY } from "../util";
 import { hit, peek, refund } from "../limits";
-import { getTutorProviders, tutorLimits } from "./config";
+import { getTutorProviders, grokIsActive, tutorLimits } from "./config";
 import { accessConfigured, verifyToken } from "./access";
 import { ProviderError, type ChatMessage } from "./provider";
 
@@ -36,10 +36,14 @@ export const TutorRequestSchema = z.object({
 export type TutorRequest = z.infer<typeof TutorRequestSchema>;
 
 export type TutorStatus =
-  | { state: "ready"; remainingToday: number; dailyLimit: number }
-  | { state: "limit"; remainingToday: 0; dailyLimit: number; message: string }
-  | { state: "unavailable"; reason: string; message: string }
-  | { state: "locked"; message: string };
+  | { state: "ready"; remainingToday: number; dailyLimit: number; poweredBy?: "grok" }
+  | { state: "limit"; remainingToday: 0; dailyLimit: number; message: string; poweredBy?: "grok" }
+  | { state: "unavailable"; reason: string; message: string; poweredBy?: "grok" }
+  | { state: "locked"; message: string; poweredBy?: "grok" };
+
+function withProvider(status: TutorStatus): TutorStatus {
+  return grokIsActive() ? { ...status, poweredBy: "grok" } : status;
+}
 
 export const LOCKED_MSG = "The AI Tutor is private. Enter the tutor access code once on this device to use it. Lessons, hints and the code lab work without it.";
 export const DISABLED_MSG = "The AI Tutor is switched off on this server. Everything else (lessons, hints, tests, debugging guides, projects) works without it.";
@@ -49,20 +53,20 @@ const clip = (s: string | undefined, n: number) => (s ? (s.length > n ? s.slice(
 const ipKey = (ip: string) => createHash("sha256").update(`tutor:${ip}`).digest("hex").slice(0, 24);
 
 export function tutorStatus(ip: string): TutorStatus {
-  if (!accessConfigured()) return { state: "unavailable", reason: "disabled", message: DISABLED_MSG };
+  if (!accessConfigured()) return withProvider({ state: "unavailable", reason: "disabled", message: DISABLED_MSG });
   const providers = getTutorProviders();
   if (!providers.length) return { state: "unavailable", reason: "not_configured", message: UNAVAILABLE_MSG };
   const L = tutorLimits();
-  if (peek(`global:${dayKey()}`, L.globalDaily, DAY).remaining <= 0) return { state: "unavailable", reason: "global_daily", message: "The AI Tutor is resting for today. It'll be back tomorrow (UTC). Hints and lessons still work." };
+  if (peek(`global:${dayKey()}`, L.globalDaily, DAY).remaining <= 0) return withProvider({ state: "unavailable", reason: "global_daily", message: "The AI Tutor is resting for today. It'll be back tomorrow (UTC). Hints and lessons still work." });
   const mine = peek(`ipday:${ipKey(ip)}`, L.perIpDaily, DAY);
-  if (mine.remaining <= 0) return { state: "limit", remainingToday: 0, dailyLimit: L.perIpDaily, message: `You've reached today's tutor limit (${L.perIpDaily} messages). It resets at midnight UTC. Hints, tests and the debugging guides still work.` };
-  return { state: "ready", remainingToday: mine.remaining, dailyLimit: L.perIpDaily };
+  if (mine.remaining <= 0) return withProvider({ state: "limit", remainingToday: 0, dailyLimit: L.perIpDaily, message: `You've reached today's tutor limit (${L.perIpDaily} messages). It resets at midnight UTC. Hints, tests and the debugging guides still work.` });
+  return withProvider({ state: "ready", remainingToday: mine.remaining, dailyLimit: L.perIpDaily });
 }
 
 /** Status as seen by one request: disabled without a server code, locked without a valid device token. */
 export async function tutorStatusFor(ip: string, token: string | null): Promise<TutorStatus> {
-  if (!accessConfigured()) return { state: "unavailable", reason: "disabled", message: DISABLED_MSG };
-  if (!verifyToken(token)) return { state: "locked", message: LOCKED_MSG };
+  if (!accessConfigured()) return withProvider({ state: "unavailable", reason: "disabled", message: DISABLED_MSG });
+  if (!verifyToken(token)) return withProvider({ state: "locked", message: LOCKED_MSG });
   return tutorStatusLive(ip);
 }
 
@@ -74,7 +78,7 @@ export async function tutorStatusLive(ip: string): Promise<TutorStatus> {
   for (const p of getTutorProviders()) {
     try { await p.precheck(); return base; } catch (e) { lastKind = e instanceof ProviderError ? e.kind : "upstream"; }
   }
-  return { state: "unavailable", reason: lastKind, message: ERROR_MESSAGES[lastKind] ?? UNAVAILABLE_MSG };
+  return withProvider({ state: "unavailable", reason: lastKind, message: ERROR_MESSAGES[lastKind] ?? UNAVAILABLE_MSG });
 }
 
 /** Builds the tutor's context: curriculum text comes from the server's own content (by id); learner data from the request. */
@@ -182,7 +186,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   cap: "The AI Tutor has reached today's limit. It'll be back tomorrow (UTC).",
   rate_limited: "The AI Tutor is busy right now. Please try again in a minute.",
   timeout: "The AI Tutor took too long to answer. Please try again.",
-  auth: UNAVAILABLE_MSG,
+  auth: "The AI Tutor isn't available right now. Everything else (lessons, hints, tests, debugging guides, projects) works without it.",
   not_configured: UNAVAILABLE_MSG,
   upstream: "The AI Tutor couldn't answer just now. Please try again in a moment.",
 };
@@ -193,7 +197,7 @@ export async function askTutor(ip: string, req: TutorRequest, token: string | nu
   const L = tutorLimits();
   const who = ipKey(ip);
   const minute = hit(`ipmin:${who}`, L.perIpPerMinute, 60_000);
-  if (!minute.ok) return { ok: false, status: { state: "unavailable", reason: "rate_limited", message: "That's a lot of questions at once. Wait a minute, then ask again." }, retryAfterSec: Math.ceil((minute.resetAt - Date.now()) / 1000) };
+  if (!minute.ok) return { ok: false, status: withProvider({ state: "unavailable", reason: "rate_limited", message: "That's a lot of questions at once. Wait a minute, then ask again." }), retryAfterSec: Math.ceil((minute.resetAt - Date.now()) / 1000) };
 
   const ctx = buildContext(req);
   const userText = [
@@ -231,5 +235,5 @@ export async function askTutor(ip: string, req: TutorRequest, token: string | nu
   }
   // Nothing answered: don't charge the learner's daily allowance for it.
   refund(dayK, DAY); refund(globalK, DAY);
-  return { ok: false, status: { state: "unavailable", reason: lastKind, message: ERROR_MESSAGES[lastKind] ?? UNAVAILABLE_MSG } };
+  return { ok: false, status: withProvider({ state: "unavailable", reason: lastKind, message: ERROR_MESSAGES[lastKind] ?? UNAVAILABLE_MSG }) };
 }

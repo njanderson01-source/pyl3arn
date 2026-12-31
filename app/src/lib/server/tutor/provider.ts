@@ -64,7 +64,7 @@ export async function openAiCompatibleChat(opts: {
     if (res.status === 402) throw new ProviderError("quota", `${opts.label}: credit or quota used up.`);
     if (res.status === 403) { lastError = new ProviderError("auth", `${opts.label}: this model or client isn't allowed for this account.`); continue; }
     if (res.status === 429) { lastError = new ProviderError("rate_limited", `${opts.label} is busy or rate-limited.`); continue; }
-    lastError = new ProviderError("upstream", `${opts.label} returned an error (${res.status}).`);
+    lastError = new ProviderError("upstream", res.status >= 500 ? `${opts.label} is temporarily unavailable.` : `${opts.label} returned an error (${res.status}).`);
   }
   throw lastError ?? new ProviderError("upstream", "No model available.");
 }
