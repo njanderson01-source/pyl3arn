@@ -143,6 +143,8 @@ The tutor is optional. The learner never picks a model or enters a provider key.
 
 On the public demo the tutor cannot answer: `/api/health` reports `"tutor": false` because no model provider is configured, even though an access code is set. The UI still shows the private access-code form. Lessons, hints, tests, and projects do not need the tutor.
 
+When the server has `XAI_API_KEY`, the in-app tutor runs on the Grok API and the tutor panel says **Powered by Grok (xAI)**.
+
 **Stateless:** the browser sends the question plus a compact, size-limited context (current code, output/error,
 recent attempts, hints unlocked, mastery for the relevant concepts, recurring mistakes, and up to 8 earlier chat
 turns). The server validates it with zod (64 KB body cap) and adds curriculum text **from its own copy of the
@@ -170,15 +172,16 @@ The tutor is **private**. The server needs `TUTOR_ACCESS_CODE` (chosen by the ow
 - Lessons, the code lab, hints, tests, projects and backups never need the code.
 
 ### Provider order
-1. **Kimi on the Moonshot Open Platform (primary when configured)**: `https://api.moonshot.cn/v1`, OpenAI-compatible, key in
-   `KIMI_API_KEY` (encrypted, server-only).
+1. **Grok on the xAI API (default when `XAI_API_KEY` is set)**: OpenAI-compatible Chat Completions at `https://api.x.ai/v1`. The key stays on the server and is never sent to the browser.
+   - **Model: `grok-4.3`**, the current low-cost fast chat model on [docs.x.ai](https://docs.x.ai/developers/models/grok-4.3). `XAI_MODEL` overrides it.
+   - The tutor sends the lesson context and asks for a short reply. `max_tokens` defaults to 800.
+2. **Kimi on the Moonshot Open Platform (fallback when `KIMI_API_KEY` is set)**: `https://api.moonshot.cn/v1`, OpenAI-compatible, key in `KIMI_API_KEY` (server-only).
    - **Model: `kimi-k2.6`, thinking disabled** (`thinking: {type: "disabled"}`). `MOONSHOT_MODEL` overrides it.
    - **Hard $0 guard:** before every call the server reads the voucher balance. It calls the model only if the voucher covers a reserve (`TUTOR_MOONSHOT_MIN_VOUCHER_CNY`) **plus** the request's worst-case cost. Cash balance is ignored. If the balance can't be read, the tutor **fails closed** (no model call).
    - Limits: its own daily cap (`TUTOR_KIMI_DAILY_LIMIT`, default 40) and 3 requests/minute (`TUTOR_MOONSHOT_RPM`).
-2. **Vercel AI Gateway (later fallback)**: OpenAI-compatible. On Vercel it can authenticate with the deployment's OIDC token. Default models are `spacexai/grok-4.1-fast-non-reasoning`, then `google/gemini-2.5-flash-lite` (`TUTOR_MODELS` overrides). A budget guard skips it while the balance is below `TUTOR_GATEWAY_MIN_BALANCE_USD` (default $1). This is a fallback model path, not the Ask Grok button.
-3. *Not in the default order:* `kimi` (Kimi Code membership endpoint, `api.kimi.com/coding/v1`). It stays in the code, but that endpoint is meant for coding tools.
+3. *Not in the default order:* Vercel AI Gateway (`gateway`) and Kimi Code (`kimi`). They stay available through `TUTOR_PROVIDERS`.
 
-`TUTOR_PROVIDERS` sets the order (default `moonshot,gateway`; `none` switches the tutor off). The public demo currently has no provider configured.
+If neither `XAI_API_KEY` nor `KIMI_API_KEY` is set, the tutor shows the existing unavailable state. It does not invent an answer. `TUTOR_PROVIDERS` can override the order; `none` switches the tutor off. The public demo currently has no provider configured.
 
 ### Ask Grok (handoff, no in-app model call)
 Next to the tutor there's an **Ask Grok ↗** button. It works without the access code and while the in-app tutor is
@@ -193,12 +196,12 @@ redacted as a last pass.
   (Grok asks "Send this message?" and sends nothing until the learner confirms). The app uses the full prompt if the link is ≤ 4,000 characters, a compact version if that fits,
   and otherwise plain grok.com plus paste.
 - If the Clipboard API fails, a read-only box with **Select all** appears.
-- Ask Grok does not send the question through this app's server, and it does not use a Grok API key.
+- Ask Grok does not send the question through this app's server. The in-app tutor is the path that uses `XAI_API_KEY`.
 
 ### Tutor limits
 - Per client IP: 6 requests/minute and `TUTOR_DAILY_LIMIT` (default 40) per UTC day. Global: `TUTOR_GLOBAL_DAILY_LIMIT`
-  (default 300) per UTC day. Kimi: `TUTOR_KIMI_DAILY_LIMIT` (default 40) per UTC day. Also `max_tokens` 600
-  and a 30 s timeout. Requests that no provider answered aren't counted.
+  (default 300) per UTC day. Kimi: `TUTOR_KIMI_DAILY_LIMIT` (default 40) per UTC day. Also `max_tokens` 800
+  and a 30 s timeout. Request fields are size-capped. Requests that no provider answered aren't counted.
 - These counters are **in memory, per server instance** (there's no database). They are
   **best-effort abuse throttles, not hard guarantees**.
 - At a limit the UI shows "Daily tutor limit reached" or "AI Tutor unavailable", with the reason in plain words.
@@ -207,8 +210,8 @@ redacted as a last pass.
 ## Deploying (Vercel)
 
 1. Deploy the `app/` directory as a Next.js project. No database is needed.
-2. Tutor secrets, if you want the in-app tutor on: `KIMI_API_KEY` and/or gateway credentials, `TUTOR_ACCESS_CODE`, `TUTOR_TOKEN_SECRET`, and `TUTOR_PROVIDERS`.
-3. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `moonshotConfigured`, `kimiConfigured`, `gatewayConfigured`.
+2. Tutor secrets, if you want the in-app tutor on: `XAI_API_KEY` (and optionally `XAI_MODEL`), `TUTOR_ACCESS_CODE`, and `TUTOR_TOKEN_SECRET`. `KIMI_API_KEY` enables the Kimi fallback. `TUTOR_PROVIDERS` can override the order.
+3. Check `/api/health`. It returns only booleans: `tutor`, `accessCodeConfigured`, `xaiConfigured`, `moonshotConfigured`, `kimiConfigured`, `gatewayConfigured`.
 
 See `.env.example` for all variables.
 

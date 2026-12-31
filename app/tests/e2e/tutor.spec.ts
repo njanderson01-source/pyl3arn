@@ -33,7 +33,7 @@ test("stateless tutor: gateway first, client-sent context, no key or solution le
   expect(sys).toContain("Encourage prediction");
   expect(sys).toMatch(/Lesson 1 of \d+/);
   expect(JSON.stringify(last.body)).not.toContain(lesson.exercise.solution.code.trim().split("\n").at(-1)!);
-  expect(last.body.max_tokens).toBeLessThanOrEqual(600);
+  expect(last.body.max_tokens).toBeLessThanOrEqual(800);
 
   // Chats (and the device's tutor access) are stored on this device only and survive a reload.
   await page.reload();

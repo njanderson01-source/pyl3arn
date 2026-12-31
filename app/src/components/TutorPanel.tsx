@@ -7,7 +7,7 @@ import { AskGrok } from "./AskGrok";
 import type { GrokTask } from "@/lib/grokPrompt";
 import { clearTutorToken, getTutorToken, onTutorTokenChange, setTutorToken } from "@/lib/tutorToken";
 
-type Status = { state: "ready"; remainingToday: number; dailyLimit: number } | { state: "limit"; dailyLimit: number; message: string } | { state: "unavailable"; reason: string; message: string } | { state: "locked"; message: string };
+type Status = { state: "ready"; remainingToday: number; dailyLimit: number; poweredBy?: "grok" } | { state: "limit"; dailyLimit: number; message: string; poweredBy?: "grok" } | { state: "unavailable"; reason: string; message: string; poweredBy?: "grok" } | { state: "locked"; message: string; poweredBy?: "grok" };
 
 export interface TutorSnapshot { code?: string; output?: string; error?: string }
 
@@ -91,7 +91,10 @@ export function TutorPanel({ contextKey, itemId, lessonId, snapshot, task }: { c
   return (
     <div className="tutor panel-pad" data-testid="tutor-panel">
       <div className="tutor-head">
-        <strong>AI Tutor</strong>
+        <div>
+          <strong>AI Tutor</strong>
+          {status?.poweredBy === "grok" && <div className="muted small" data-testid="tutor-powered-by">Powered by Grok (xAI)</div>}
+        </div>
         {status?.state === "ready" && <span className="muted small">{status.remainingToday} of {status.dailyLimit} messages left today</span>}
       </div>
       {status?.state === "locked" && <AccessCodeForm message={status.message} />}
